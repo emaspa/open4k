@@ -85,6 +85,8 @@ pub struct FrameData<'a> {
 pub struct FrameMeta {
     pub arrival: Instant,
     pub seq: u64,
+    /// Absolute system-clock time in ns (for recording timestamps).
+    pub clock_ns: Option<u64>,
 }
 
 // ---------------------------------------------------------------------------
@@ -397,10 +399,6 @@ impl Processor {
         &self.queue
     }
 
-    pub fn supports_p010(&self) -> bool {
-        self.supports_p010
-    }
-
     pub fn source_size(&self) -> Option<(u32, u32)> {
         self.newest.map(|i| (self.slots[i].rgb.width, self.slots[i].rgb.height))
     }
@@ -461,11 +459,10 @@ impl Processor {
     }
 
     fn ensure_upload(&mut self, format: PixFmt, w: u32, h: u32) {
-        if let Some(u) = &self.upload {
-            if u.format == format && u.width == w && u.height == h {
+        if let Some(u) = &self.upload
+            && u.format == format && u.width == w && u.height == h {
                 return;
             }
-        }
         let planes = format
             .planes()
             .iter()
@@ -675,12 +672,11 @@ impl Processor {
         self.newest = Some(target);
         self.motion_valid = false;
 
-        if enhance.framegen.enabled() {
-            if let (Some(a), Some(b)) = (self.older, self.newest) {
+        if enhance.framegen.enabled()
+            && let (Some(a), Some(b)) = (self.older, self.newest) {
                 self.estimate_motion(&mut enc, a, b);
                 self.motion_valid = true;
             }
-        }
         self.queue.submit([enc.finish()]);
         self.stats.frames_in += 1;
         self.stats.source_size = (w, h);

@@ -126,7 +126,7 @@ fn convert_and_scale_all_modes() {
     let mut p = Processor::new(device, queue);
     let (w, h) = (320, 180);
     let (y, uv) = nv12_square(w, h, 100, 60, 40);
-    let meta = FrameMeta { arrival: Instant::now(), seq: 0 };
+    let meta = FrameMeta { arrival: Instant::now(), seq: 0, clock_ns: None };
     let mut enh = EnhanceSettings::default();
     p.push_frame(&frame(w, h, &y, &uv), meta, &ColorSettings::default(), &enh);
     for up in Upscaler::ALL {
@@ -159,8 +159,8 @@ fn frame_generation_places_object_midway() {
     let color = ColorSettings::default();
     let (y0, uv0) = nv12_scene(w, h, 200, 150, 48, (0.0, 0.0));
     let (y1, uv1) = nv12_scene(w, h, 240, 166, 48, (10.0, 4.0)); // moved +40, +16, background pans too
-    p.push_frame(&frame(w, h, &y0, &uv0), FrameMeta { arrival: Instant::now(), seq: 0 }, &color, &enh);
-    p.push_frame(&frame(w, h, &y1, &uv1), FrameMeta { arrival: Instant::now(), seq: 1 }, &color, &enh);
+    p.push_frame(&frame(w, h, &y0, &uv0), FrameMeta { arrival: Instant::now(), seq: 0, clock_ns: None }, &color, &enh);
+    p.push_frame(&frame(w, h, &y1, &uv1), FrameMeta { arrival: Instant::now(), seq: 1, clock_ns: None }, &color, &enh);
     assert!(p.has_motion());
     enh.show_motion = true;
     assert!(p.render(Some(0.5), (w, h), &enh));
@@ -241,8 +241,8 @@ fn dump_motion_fields_along_object_row() {
     let color = ColorSettings::default();
     let (y0, uv0) = nv12_scene(w, h, 200, 150, 48, (0.0, 0.0));
     let (y1, uv1) = nv12_scene(w, h, 240, 166, 48, (10.0, 4.0));
-    p.push_frame(&frame(w, h, &y0, &uv0), FrameMeta { arrival: Instant::now(), seq: 0 }, &color, &enh);
-    p.push_frame(&frame(w, h, &y1, &uv1), FrameMeta { arrival: Instant::now(), seq: 1 }, &color, &enh);
+    p.push_frame(&frame(w, h, &y0, &uv0), FrameMeta { arrival: Instant::now(), seq: 0, clock_ns: None }, &color, &enh);
+    p.push_frame(&frame(w, h, &y1, &uv1), FrameMeta { arrival: Instant::now(), seq: 1, clock_ns: None }, &color, &enh);
     p.render(Some(0.5), (w, h), &enh);
     let m = p.motion.as_ref().unwrap();
     let gw = m.fwd.width as usize;

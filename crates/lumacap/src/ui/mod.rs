@@ -1,0 +1,398 @@
+//! Window layout: top bar, preview, inspector, transport bar.
+
+pub mod icons;
+pub mod inspector;
+pub mod theme;
+pub mod widgets;
+
+use eframe::egui::{self, Align, Color32, Layout, RichText, Sense};
+
+use crate::app::{App, SourceChoice, Tab, ToastKind};
+use crate::config::FrameGen;
+use crate::media::devices::CardKind;
+use theme::*;
+use widgets::*;
+use icons::Icon;
+
+impl App {
+    pub fn draw(&mut self, ui: &mut egui::Ui) {
+        self.shortcuts(ui.ctx());
+        if !self.fullscreen {
+            self.top_bar(ui);
+            self.bottom_bar(ui);
+            if self.cfg.inspector_open {
+                egui::Panel::right("inspector")
+                    .resizable(true)
+                    .default_size(340.0)
+                    .frame(egui::Frame::new().fill(BG1).inner_margin(egui::Margin::symmetric(14, 10)))
+                    .show(ui, |ui| self.inspector(ui));
+            }
+        }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(Color32::BLACK))
+            .show(ui, |ui| self.preview(ui));
+    }
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        let (f11, esc, rec, shot, stats, insp) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::F11),
+                i.key_pressed(egui::Key::Escape),
+                i.modifiers.command && i.key_pressed(egui::Key::R),
+                i.modifiers.command && i.key_pressed(egui::Key::S),
+                i.modifiers.command && i.key_pressed(egui::Key::I),
+                i.modifiers.command && i.key_pressed(egui::Key::B),
+            )
+        });
+        if f11 || (esc && self.fullscreen) {
+            self.set_fullscreen(ctx, !self.fullscreen);
+        }
+        if rec {
+            self.toggle_recording();
+        }
+        if shot {
+            self.take_screenshot();
+        }
+        if stats {
+            self.cfg.show_stats = !self.cfg.show_stats;
+        }
+        if insp {
+            self.cfg.inspector_open = !self.cfg.inspector_open;
+        }
+    }
+
+    pub fn set_fullscreen(&mut self, ctx: &egui::Context, on: bool) {
+        self.fullscreen = on;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on));
+    }
+
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::top("topbar")
+            .exact_size(48.0)
+            .frame(egui::Frame::new().fill(BG0).inner_margin(egui::Margin::symmetric(14, 8)))
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    icons::icon(ui, Icon::Logo, 18.0, ACCENT);
+                    ui.label(RichText::new("Lumacap").size(16.0).strong());
+                    ui.add_space(12.0);
+                    self.source_picker(ui);
+                    self.mode_picker(ui);
+                    ui.add_space(6.0);
+                    self.signal_badge(ui);
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let insp = if self.cfg.inspector_open { "Hide panel" } else { "Show panel" };
+                        if icons::icon_button(ui, Icon::Menu, &format!("{insp} (Ctrl+B)")).clicked() {
+                            self.cfg.inspector_open = !self.cfg.inspector_open;
+                        }
+                        if icons::icon_button(ui, Icon::Fullscreen, "Fullscreen (F11, double-click preview)").clicked() {
+                            let ctx = ui.ctx().clone();
+                            self.set_fullscreen(&ctx, true);
+                        }
+                        if icons::icon_button(ui, Icon::Info, "Statistics overlay (Ctrl+I)").clicked() {
+                            self.cfg.show_stats = !self.cfg.show_stats;
+                        }
+                        if let Some(b) = &self.busy {
+                            ui.add(egui::Spinner::new().size(14.0));
+                            ui.label(RichText::new(b).color(TEXT_DIM).size(12.0));
+                        }
+                    });
+                });
+            });
+    }
+
+    fn source_picker(&mut self, ui: &mut egui::Ui) {
+        let label = match &self.choice {
+            SourceChoice::None => "Select source".to_string(),
+            SourceChoice::Device { path } => self
+                .devices
+                .iter()
+                .find(|d| &d.path == path)
+                .map(|d| if d.kind == CardKind::Generic { d.name.clone() } else { d.kind.label().to_string() })
+                .unwrap_or_else(|| path.clone()),
+            SourceChoice::TestPattern => "Test pattern".into(),
+            SourceChoice::File(p) => p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
+        };
+        let mut pick = None;
+        egui::ComboBox::from_id_salt("source")
+            .width(210.0)
+            .selected_text(RichText::new(label).strong())
+            .show_ui(ui, |ui| {
+                if self.devices.is_empty() {
+                    ui.label(RichText::new("No capture devices found").color(TEXT_DIM));
+                }
+                for d in &self.devices {
+                    let sel = matches!(&self.choice, SourceChoice::Device { path } if path == &d.path);
+                    let text = format!("{}  ·  {}", d.name, d.path);
+                    if ui.selectable_label(sel, text).clicked() {
+                        pick = Some(SourceChoice::Device { path: d.path.clone() });
+                    }
+                }
+                ui.separator();
+                if ui.selectable_label(self.choice == SourceChoice::TestPattern, "Test pattern (moving ball)").clicked() {
+                    pick = Some(SourceChoice::TestPattern);
+                }
+                if ui.selectable_label(false, "Open video file…").clicked()
+                    && let Some(p) = rfd::FileDialog::new()
+                        .add_filter("Video", &["mp4", "mkv", "mov", "webm", "avi", "ts", "m2ts"])
+                        .pick_file()
+                    {
+                        pick = Some(SourceChoice::File(p));
+                    }
+                if ui.selectable_label(false, "Rescan devices").clicked() {
+                    self.scan_devices();
+                }
+            });
+        if let Some(c) = pick {
+            self.select_source(c);
+        }
+    }
+
+    fn mode_picker(&mut self, ui: &mut egui::Ui) {
+        let Some(dev) = self.current_device().cloned() else { return };
+        let mut pick = None;
+        let current = self.mode.as_ref().map(|m| m.label()).unwrap_or_else(|| "Auto".into());
+        egui::ComboBox::from_id_salt("mode").width(260.0).selected_text(current).show_ui(ui, |ui| {
+            for m in &dev.modes {
+                if ui.selectable_label(self.mode.as_ref() == Some(m), m.label()).clicked() {
+                    pick = Some(m.clone());
+                }
+            }
+        });
+        if let Some(m) = pick {
+            self.select_mode(m);
+        }
+    }
+
+    fn signal_badge(&mut self, ui: &mut egui::Ui) {
+        match &self.session {
+            None => pill(ui, "Idle", TEXT_DIM),
+            Some(s) if s.frame_count() == 0 || s.seconds_since_frame() > 1.5 => pill(ui, "No signal", WARN),
+            Some(_) => {
+                let (w, h) = self.processor.stats.source_size;
+                let fps = self.input_rate.rate();
+                pill(ui, &format!("{w}×{h} · {fps:.0} fps"), OK);
+            }
+        }
+        if let Some(Ok(sig)) = &self.signal {
+            ui.label(RichText::new(format!("HDMI {sig}")).size(12.0).color(TEXT_DIM));
+        }
+    }
+
+    fn bottom_bar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::bottom("transport")
+            .exact_size(60.0)
+            .frame(egui::Frame::new().fill(BG0).inner_margin(egui::Margin::symmetric(14, 8)))
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    let recording = self.recorder.is_some();
+                    if record_button(ui, recording).clicked() {
+                        self.toggle_recording();
+                    }
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        ui.add_space(4.0);
+                        if let Some(r) = &self.recorder {
+                            let s = r.elapsed().as_secs();
+                            ui.label(
+                                RichText::new(format!("{:02}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60))
+                                    .monospace()
+                                    .size(16.0)
+                                    .color(RECORD),
+                            );
+                            let dropped = r.status.dropped.load(std::sync::atomic::Ordering::Relaxed);
+                            let mut info = format!("{} · {}", crate::media::recorder::human_size(r.file_size()), r.encoder);
+                            if dropped > 0 {
+                                info.push_str(&format!(" · {dropped} dropped"));
+                            }
+                            ui.label(RichText::new(info).size(11.0).color(TEXT_DIM));
+                        } else {
+                            ui.label(RichText::new("00:00:00").monospace().size(16.0).color(TEXT_DIM));
+                            let enc = self.encoder().map(|e| e.label).unwrap_or("no encoder");
+                            let src = match self.cfg.record.source {
+                                crate::config::RecordSource::Original => "original",
+                                crate::config::RecordSource::Enhanced => "enhanced",
+                            };
+                            ui.label(RichText::new(format!("Ready · {enc} · {src}")).size(11.0).color(TEXT_DIM));
+                        }
+                    });
+                    ui.add_space(12.0);
+                    if icons::icon_button(ui, Icon::Camera, "Screenshot (Ctrl+S)").clicked() {
+                        self.take_screenshot();
+                    }
+                    if icons::icon_button(ui, Icon::Folder, "Open recordings folder").clicked() {
+                        let _ = std::fs::create_dir_all(&self.cfg.record.directory);
+                        crate::media::recorder::open_folder(&self.cfg.record.directory);
+                    }
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        // Volume
+                        let mut vol = self.cfg.monitor_volume;
+                        let changed = ui.add(egui::Slider::new(&mut vol, 0.0..=1.5).show_value(false)).changed();
+                        let icon = if self.cfg.monitor_muted || vol == 0.0 { Icon::Muted } else { Icon::Speaker };
+                        let mute = icons::icon_button(ui, icon, "Mute monitoring").clicked();
+                        if changed || mute {
+                            self.cfg.monitor_volume = vol;
+                            if mute {
+                                self.cfg.monitor_muted = !self.cfg.monitor_muted;
+                            }
+                            if let Some(a) = &self.audio {
+                                a.set_volume(self.cfg.monitor_volume as f64, self.cfg.monitor_muted);
+                            }
+                        }
+                        let levels = self.audio.as_ref().map(|a| a.levels.lock().peak_db).unwrap_or([-90.0; 2]);
+                        ui.allocate_ui(egui::vec2(110.0, 40.0), |ui| {
+                            ui.vertical(|ui| {
+                                ui.add_space(14.0);
+                                vu_meter(ui, levels, 110.0);
+                            });
+                        });
+                        ui.add_space(10.0);
+                        // Enhancement summary chips.
+                        let fg = self.cfg.enhance.framegen;
+                        if fg != FrameGen::Off {
+                            pill(ui, &format!("FG {}", match fg {
+                                FrameGen::Adaptive => "auto".into(),
+                                f => format!("{}×", f.multiplier().unwrap_or(1)),
+                            }), ACCENT);
+                        }
+                        pill(ui, short_upscaler(self.cfg.enhance.upscaler), ACCENT);
+                    });
+                });
+            });
+    }
+
+    fn preview(&mut self, ui: &mut egui::Ui) {
+        let rect = ui.max_rect();
+        let resp = ui.interact(rect, ui.scope_id().with("preview"), Sense::click());
+        if resp.double_clicked() {
+            let ctx = ui.ctx().clone();
+            self.set_fullscreen(&ctx, !self.fullscreen);
+        }
+        let ppp = ui.ctx().pixels_per_point();
+        let px = ((rect.width() * ppp).round() as u32, (rect.height() * ppp).round() as u32);
+        self.preview_px = px;
+
+        let rendered = if self.session.is_some() { self.render_preview(px) } else { None };
+        let painter = ui.painter_at(rect);
+        match rendered {
+            Some((tex, (w, h))) => {
+                let fit = crate::gpu::Processor::fit_size((w, h), px);
+                let size = egui::vec2(fit.0 as f32 / ppp, fit.1 as f32 / ppp);
+                let img_rect = egui::Rect::from_center_size(rect.center(), size);
+                painter.image(tex, img_rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                if self.session.as_ref().is_some_and(|s| s.seconds_since_frame() > 1.5) {
+                    self.center_message(&painter, rect, "No signal", "The source stopped sending frames");
+                }
+            }
+            None => {
+                let (title, sub) = match (&self.choice, &self.session) {
+                    (SourceChoice::None, _) => ("No source selected", "Pick a capture card, test pattern or video file above".to_string()),
+                    (_, None) if self.busy.is_some() => ("Please wait", self.busy.clone().unwrap_or_default()),
+                    (_, None) if self.reconnecting_in().is_some() => (
+                        "Reconnecting…",
+                        format!("The capture stream was interrupted; retrying in {:.0} s", self.reconnecting_in().unwrap_or(0.0).ceil()),
+                    ),
+                    (_, None) => ("Source not running", "Select it again from the source menu to retry".to_string()),
+                    (_, Some(_)) => ("Waiting for video…", "Check that the HDMI source is on and connected".to_string()),
+                };
+                self.center_message(&painter, rect, title, &sub);
+            }
+        }
+        if self.cfg.show_stats && !self.fullscreen {
+            self.stats_overlay(ui, rect);
+        }
+        self.draw_toasts(ui, rect);
+    }
+
+    fn center_message(&self, painter: &egui::Painter, rect: egui::Rect, title: &str, sub: &str) {
+        let c = rect.center();
+        icons::paint(painter, egui::Rect::from_center_size(c - egui::vec2(0.0, 40.0), egui::vec2(44.0, 44.0)), Icon::Logo, BG3);
+        painter.text(c + egui::vec2(0.0, 10.0), egui::Align2::CENTER_CENTER, title, egui::FontId::proportional(20.0), TEXT);
+        painter.text(c + egui::vec2(0.0, 36.0), egui::Align2::CENTER_CENTER, sub, egui::FontId::proportional(13.0), TEXT_DIM);
+    }
+
+    fn stats_overlay(&self, ui: &mut egui::Ui, rect: egui::Rect) {
+        let Some(_) = &self.session else { return };
+        let st = &self.processor.stats;
+        let mut lines = vec![
+            format!("Input   {}×{}  {:.1} fps", st.source_size.0, st.source_size.1, self.input_rate.rate()),
+            format!("Output  {}×{}  {:.1} fps", st.output_size.0, st.output_size.1, self.output_rate.rate()),
+            format!("Scaler  {}", self.cfg.enhance.upscaler.label()),
+            format!("FrameGen {}", self.cfg.enhance.framegen.label()),
+        ];
+        if self.cfg.enhance.framegen.enabled() {
+            lines.push(format!("  generated {}  phase {:.2}", st.interpolated, st.last_phase));
+        }
+        if let Some(s) = &self.session {
+            let dropped = s.stats.dropped.load(std::sync::atomic::Ordering::Relaxed);
+            if let Some(fmt) = s.caps.lock().as_ref().and_then(|c| c.structure(0)?.get::<String>("format").ok()) {
+                lines.push(format!("Format  {fmt}"));
+            }
+            lines.push(format!("Frames  {}  dropped {}", s.frame_count(), dropped));
+            if let Some(d) = &s.decoder {
+                lines.push(format!("Decoder {d}"));
+            }
+        }
+        if let Some(a) = &self.audio {
+            lines.push(format!("Audio   {}", a.name));
+        }
+        lines.push(format!("Upload  {:.2} ms", st.cpu_upload_ms));
+        lines.push(format!("GPU     {}", self.gpu_name));
+        let text = lines.join("\n");
+        let pos = rect.min + egui::vec2(12.0, 12.0);
+        let galley = ui.painter().layout_no_wrap(text, egui::FontId::monospace(12.0), TEXT);
+        let bg = egui::Rect::from_min_size(pos, galley.size()).expand(8.0);
+        ui.painter().rect_filled(bg, 6.0, Color32::from_black_alpha(170));
+        ui.painter().galley(pos, galley, TEXT);
+    }
+
+    fn draw_toasts(&self, ui: &mut egui::Ui, rect: egui::Rect) {
+        let mut y = rect.bottom() - 14.0;
+        for t in self.toasts.iter().rev() {
+            let color = match t.kind {
+                ToastKind::Info => ACCENT,
+                ToastKind::Success => OK,
+                ToastKind::Warning => WARN,
+                ToastKind::Error => RECORD,
+            };
+            let galley = ui.painter().layout(t.text.clone(), egui::FontId::proportional(13.0), TEXT, 420.0);
+            let size = galley.size() + egui::vec2(28.0, 16.0);
+            let r = egui::Rect::from_min_size(egui::pos2(rect.right() - size.x - 14.0, y - size.y), size);
+            ui.painter().rect_filled(r, 8.0, BG2);
+            ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(4.0, r.height())), 2.0, color);
+            ui.painter().galley(r.min + egui::vec2(16.0, 8.0), galley, TEXT);
+            y = r.top() - 8.0;
+        }
+    }
+}
+
+fn short_upscaler(u: crate::config::Upscaler) -> &'static str {
+    use crate::config::Upscaler::*;
+    match u {
+        Nearest => "Nearest",
+        Bilinear => "Bilinear",
+        Bicubic => "Bicubic",
+        Lanczos => "Lanczos",
+        Fsr1 => "FSR 1",
+    }
+}
+
+pub fn tab_bar(ui: &mut egui::Ui, tab: &mut Tab) {
+    ui.horizontal(|ui| {
+        for (t, label) in [
+            (Tab::Device, "Device"),
+            (Tab::Picture, "Picture"),
+            (Tab::Enhance, "Enhance"),
+            (Tab::Audio, "Audio"),
+            (Tab::Record, "Record"),
+        ] {
+            let selected = *tab == t;
+            let text = RichText::new(label).size(13.0).color(if selected { TEXT } else { TEXT_DIM });
+            let b = egui::Button::new(text).fill(if selected { BG3 } else { Color32::TRANSPARENT }).corner_radius(6);
+            if ui.add(b).clicked() {
+                *tab = t;
+            }
+        }
+    });
+}

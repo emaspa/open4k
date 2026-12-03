@@ -36,4 +36,4 @@ pub use settings::{
 };
 pub use signal::{HdmiSignal, HdmiTiming};
 pub use status::{DeviceStatus, ReadValue, UsbSpeedStatus};
-pub use v4l2::{find_hdmi_video_device, read_hdmi_signal_v4l2};
+pub use v4l2::{find_hdmi_video_device, is_driver_length_error, read_hdmi_signal_v4l2, write_setting_v4l2};

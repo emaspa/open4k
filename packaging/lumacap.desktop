@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lumacap
+GenericName=Capture Card Viewer
+Comment=View and record capture cards with GPU upscaling and frame generation
+Exec=lumacap
+Icon=camera-video
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+Keywords=capture;elgato;hdmi;recording;upscaling;
+StartupWMClass=dev.lumacap.Lumacap

@@ -1,0 +1,71 @@
+diff -ruN a/drivers/media/usb/uvc/uvc_driver.c b/drivers/media/usb/uvc/uvc_driver.c
+--- a/drivers/media/usb/uvc/uvc_driver.c	2026-12-03 09:17:31.795013352 +0000
++++ b/drivers/media/usb/uvc/uvc_driver.c	2026-12-03 09:17:31.807435353 +0000
+@@ -2938,6 +2938,33 @@
+ 	  .bInterfaceProtocol	= 0,
+ 	  .driver_info		= UVC_INFO_QUIRK(UVC_QUIRK_PROBE_MINMAX
+ 					| UVC_QUIRK_PROBE_DEF) },
++	/* Elgato 4K X */
++	{ .match_flags		= USB_DEVICE_ID_MATCH_DEVICE
++				| USB_DEVICE_ID_MATCH_INT_CLASS
++				| USB_DEVICE_ID_MATCH_INT_SUBCLASS,
++	  .idVendor		= 0x0fd9,
++	  .idProduct		= 0x009b,
++	  .bInterfaceClass	= USB_CLASS_VIDEO,
++	  .bInterfaceSubClass	= 1,
++	  .driver_info		= UVC_INFO_QUIRK(UVC_QUIRK_BULK_SET_INTERFACE) },
++	/* Elgato 4K X */
++	{ .match_flags		= USB_DEVICE_ID_MATCH_DEVICE
++				| USB_DEVICE_ID_MATCH_INT_CLASS
++				| USB_DEVICE_ID_MATCH_INT_SUBCLASS,
++	  .idVendor		= 0x0fd9,
++	  .idProduct		= 0x009c,
++	  .bInterfaceClass	= USB_CLASS_VIDEO,
++	  .bInterfaceSubClass	= 1,
++	  .driver_info		= UVC_INFO_QUIRK(UVC_QUIRK_BULK_SET_INTERFACE) },
++	/* Elgato 4K X */
++	{ .match_flags		= USB_DEVICE_ID_MATCH_DEVICE
++				| USB_DEVICE_ID_MATCH_INT_CLASS
++				| USB_DEVICE_ID_MATCH_INT_SUBCLASS,
++	  .idVendor		= 0x0fd9,
++	  .idProduct		= 0x009d,
++	  .bInterfaceClass	= USB_CLASS_VIDEO,
++	  .bInterfaceSubClass	= 1,
++	  .driver_info		= UVC_INFO_QUIRK(UVC_QUIRK_BULK_SET_INTERFACE) },
+ 	/* IMC Networks (Medion Akoya) */
+ 	{ .match_flags		= USB_DEVICE_ID_MATCH_DEVICE
+ 				| USB_DEVICE_ID_MATCH_INT_INFO,
+diff -ruN a/drivers/media/usb/uvc/uvc_video.c b/drivers/media/usb/uvc/uvc_video.c
+--- a/drivers/media/usb/uvc/uvc_video.c	2026-12-03 09:17:31.794957689 +0000
++++ b/drivers/media/usb/uvc/uvc_video.c	2026-12-03 09:17:31.807261377 +0000
+@@ -2115,6 +2115,19 @@
+ 		if (usb_endpoint_maxp(&ep->desc) == 0)
+ 			return -EIO;
+ 
++		/*
++		 * Some bulk-only devices expect a SET_INTERFACE request after the
++		 * probe/commit negotiation, as sent by the Windows driver, before
++		 * they start streaming. Without it they only send empty payloads
++		 * once the stream has been opened and closed, until they are reset.
++		 */
++		if (stream->dev->quirks & UVC_QUIRK_BULK_SET_INTERFACE) {
++			ret = usb_set_interface(stream->dev->udev,
++						stream->intfnum, 0);
++			if (ret < 0)
++				return ret;
++		}
++
+ 		ret = uvc_init_video_bulk(stream, ep, gfp_flags);
+ 	}
+ 
+diff -ruN a/drivers/media/usb/uvc/uvcvideo.h b/drivers/media/usb/uvc/uvcvideo.h
+--- a/drivers/media/usb/uvc/uvcvideo.h	2026-12-03 09:17:31.794995151 +0000
++++ b/drivers/media/usb/uvc/uvcvideo.h	2026-12-03 09:17:31.807105208 +0000
+@@ -81,6 +81,7 @@
+ #define UVC_QUIRK_INVALID_DEVICE_SOF	0x00010000
+ #define UVC_QUIRK_MJPEG_NO_EOF		0x00020000
+ #define UVC_QUIRK_MSXU_META		0x00040000
++#define UVC_QUIRK_BULK_SET_INTERFACE	0x00080000
+ 
+ /* Format flags */
+ #define UVC_FMT_FLAG_COMPRESSED		0x00000001

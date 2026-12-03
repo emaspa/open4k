@@ -121,25 +121,49 @@ fn response_length(length: usize) -> Result<usize, ElgatoError> {
     }
 }
 
-/// Query HDMI receiver timing through `UVCIOC_CTRL_QUERY` on a 4K X video node.
-/// Never opens libusb, claims a streaming interface, or falls back to detachment.
-/// Requires the variable-length XU driver patch on kernels that cache GET_LEN.
-pub fn read_hdmi_signal_v4l2(path: impl AsRef<Path>) -> Result<HdmiSignal, ElgatoError> {
+/// Open a 4K X video node for XU queries and take this utility's advisory lock.
+fn open_locked(path: &Path) -> Result<File, ElgatoError> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC)
-        .open(path.as_ref())
+        .open(path)
         .map_err(|e| transport_error("open video device", e))?;
     validate_device(&file)?;
     // Coordinate this utility's multi-ioctl transactions on the same video node.
     // Capture does not use this advisory lock and remains active.
     if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } < 0 {
-        return Err(transport_error(
-            "lock HDMI query",
-            std::io::Error::last_os_error(),
-        ));
+        return Err(transport_error("lock XU transaction", std::io::Error::last_os_error()));
     }
+    Ok(file)
+}
+
+/// Send a 4K X setting payload (e.g. [`crate::HdrToneMapping::payload_4kx`])
+/// through `UVCIOC_CTRL_QUERY` on the bound video driver, without detaching it,
+/// so capture keeps running.
+///
+/// Kernels that cache the extension control's initial length reject payloads
+/// of a different size with `ENOBUFS`; callers should then fall back to
+/// [`crate::ElgatoDevice`] (libusb), which interrupts capture.
+pub fn write_setting_v4l2(path: impl AsRef<Path>, payload: &[u8]) -> Result<(), ElgatoError> {
+    let file = open_locked(path.as_ref())?;
+    let mut trigger = (payload.len() as u16).to_le_bytes();
+    query(&file, UVC_SELECTOR_TRIGGER as u8, UVC_SET_CUR, &mut trigger)?;
+    let mut data = payload.to_vec();
+    query(&file, UVC_SELECTOR_VALUE as u8, UVC_SET_CUR, &mut data)?;
+    Ok(())
+}
+
+/// True when an error means the driver rejected a variable-length XU transfer.
+pub fn is_driver_length_error(error: &ElgatoError) -> bool {
+    matches!(error, ElgatoError::UvcTransfer(msg) if msg.contains("No buffer space") || msg.contains("variable-length XU patch"))
+}
+
+/// Query HDMI receiver timing through `UVCIOC_CTRL_QUERY` on a 4K X video node.
+/// Never opens libusb, claims a streaming interface, or falls back to detachment.
+/// Requires the variable-length XU driver patch on kernels that cache GET_LEN.
+pub fn read_hdmi_signal_v4l2(path: impl AsRef<Path>) -> Result<HdmiSignal, ElgatoError> {
+    let file = open_locked(path.as_ref())?;
     read_signal(|command| {
         let mut payload = frame_at_command(command, &[]);
         let mut trigger = (payload.len() as u16).to_le_bytes();
