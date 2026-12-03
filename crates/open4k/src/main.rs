@@ -10,7 +10,6 @@ mod ui;
 mod usb;
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use eframe::egui;
 
@@ -190,16 +189,23 @@ fn main() -> eframe::Result<()> {
     };
     gstreamer::init().expect("GStreamer failed to initialise");
 
-    let mut wgpu_options = egui_wgpu::WgpuConfiguration::default();
-    if let egui_wgpu::WgpuSetup::CreateNew(create) = &mut wgpu_options.wgpu_setup {
-        create.instance_descriptor.backends = wgpu::Backends::VULKAN;
-        create.device_descriptor = Arc::new(|adapter| wgpu::DeviceDescriptor {
-            label: Some("open4k"),
-            required_features: gpu::wanted_features(adapter),
-            required_limits: wgpu::Limits { max_texture_dimension_2d: 8192, ..wgpu::Limits::default() },
-            ..Default::default()
-        });
-    }
+    let gpu = match gpu::device::create(true) {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("Open4K needs a Vulkan GPU: {e:#}");
+            std::process::exit(1);
+        }
+    };
+    let _ = gpu::CAPS.set(gpu.caps.clone());
+    let wgpu_options = egui_wgpu::WgpuConfiguration {
+        wgpu_setup: egui_wgpu::WgpuSetup::Existing(egui_wgpu::WgpuSetupExisting {
+            instance: gpu.instance,
+            adapter: gpu.adapter,
+            device: gpu.device,
+            queue: gpu.queue,
+        }),
+        ..Default::default()
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Open4K")

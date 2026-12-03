@@ -8,22 +8,13 @@ use super::*;
 use crate::config::{ColorSettings, EnhanceSettings, FrameGen, Upscaler};
 
 pub(crate) fn headless_device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::VULKAN,
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
-    });
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        ..Default::default()
-    }))
-    .ok()?;
-    let features = wanted_features(&adapter);
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("test"),
-        required_features: features,
-        ..Default::default()
-    }))
-    .ok()
+    match device::create(false) {
+        Ok(g) => Some((g.device, g.queue)),
+        Err(e) => {
+            eprintln!("no GPU: {e:#}");
+            None
+        }
+    }
 }
 
 fn hash(i: i64, j: i64, seed: u32) -> f32 {

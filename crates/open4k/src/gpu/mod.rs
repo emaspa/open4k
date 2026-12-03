@@ -7,6 +7,8 @@
 //! Per displayed frame:
 //!   [`interp` at phase t] → `easu` | `resample` → `rcas` → final (rgba8)
 
+pub mod device;
+pub mod ngx;
 pub mod readback;
 
 use std::time::Instant;
@@ -316,6 +318,13 @@ struct Motion {
     vt_raw: Tex,
     vt: Tex,
     level_sizes: Vec<(u32, u32)>,
+}
+
+/// Capabilities of the device the app runs on, set once at startup.
+pub static CAPS: std::sync::OnceLock<device::GpuCaps> = std::sync::OnceLock::new();
+
+pub fn caps() -> device::GpuCaps {
+    CAPS.get().cloned().unwrap_or_default()
 }
 
 /// Device features the processor can take advantage of.

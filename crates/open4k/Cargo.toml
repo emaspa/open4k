@@ -12,6 +12,7 @@ eframe = { version = "0.38", default-features = false, features = ["wgpu", "wayl
 egui = "0.38"
 egui-wgpu = "0.38"
 wgpu = "30"
+ash = "0.38"
 gstreamer = { version = "0.25", features = ["v1_24"] }
 gstreamer-app = { version = "0.25", features = ["v1_24"] }
 gstreamer-video = { version = "0.25", features = ["v1_24"] }
