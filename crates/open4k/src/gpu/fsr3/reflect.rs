@@ -72,7 +72,7 @@ enum Ty {
     Image { sampled_type: u32, sampled: u32 },
     Sampler,
     Struct,
-    Pointer { class: u32, pointee: u32 },
+    Pointer { pointee: u32 },
 }
 
 fn string(words: &[u32]) -> String {
@@ -152,7 +152,7 @@ pub fn reflect(spirv: &[u32]) -> Result<Reflection> {
                 types.insert(w[0], Ty::Struct);
             }
             OP_TYPE_POINTER => {
-                types.insert(w[0], Ty::Pointer { class: w[1], pointee: w[2] });
+                types.insert(w[0], Ty::Pointer { pointee: w[2] });
             }
             OP_VARIABLE => vars.push((w[1], w[0], w[2])),
             _ => {}

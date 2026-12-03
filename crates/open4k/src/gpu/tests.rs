@@ -250,3 +250,55 @@ fn dump_motion_fields_along_object_row() {
         );
     }
 }
+
+/// FSR 3 upscaling and FSR 3 frame generation through the app's temporal
+/// stage: 320×180 upscaled to 640×360, an object moving +20, +8 source px per
+/// frame (+40, +16 at output size).
+#[test]
+fn fsr3_through_processor_places_generated_frame_midway() {
+    use crate::config::FrameGenEngine;
+    let Some((device, queue)) = headless_device() else { return };
+    if !fsr3::supported(&device) {
+        eprintln!("FSR 3 not supported on this device, skipping");
+        return;
+    }
+    let (w, h) = (320, 180);
+    let (ow, oh) = (640, 360);
+    let mut p = Processor::new(device, queue);
+    p.set_vendor_frames(1);
+    let enh = EnhanceSettings {
+        upscaler: Upscaler::Fsr3,
+        sharpness: 0.0,
+        framegen: FrameGen::X2,
+        framegen_engine: FrameGenEngine::Fsr3,
+        ..Default::default()
+    };
+    let color = ColorSettings::default();
+    let t0 = Instant::now();
+    let n = 6u32;
+    for k in 0..n {
+        let (y, uv) = nv12_scene(w, h, 40 + 20 * k, 40 + 8 * k, 24, (5.0 * k as f32, 2.0 * k as f32));
+        let meta = FrameMeta { arrival: t0 + std::time::Duration::from_millis(33 * k as u64), seq: k as u64, clock_ns: None };
+        p.push_frame(&frame(w, h, &y, &uv), meta, &color, &enh);
+        assert!(p.render(None, (ow, oh), &enh));
+    }
+    assert!(p.stats.upscaler_note.starts_with("FSR 3"), "upscaler note: {}", p.stats.upscaler_note);
+    assert!(p.stats.framegen_note.starts_with("FSR 3"), "frame generation note: {}", p.stats.framegen_note);
+    // Object centres at output size for the last two frames.
+    let centre = |k: u32| (2.0 * (40.0 + 20.0 * k as f32 + 12.0), 2.0 * (40.0 + 8.0 * k as f32 + 12.0));
+    let (older, newest) = (centre(n - 2), centre(n - 1));
+    for (phase, want) in [(None, newest), (Some(0.0), older), (Some(0.5), ((older.0 + newest.0) / 2.0, (older.1 + newest.1) / 2.0))] {
+        assert!(p.render(phase, (ow, oh), &enh));
+        let img = read_final(&mut p);
+        dump(&img, &format!("fsr3_proc_{phase:?}"));
+        let (cx, cy) = bright_centroid(&img).expect("object visible");
+        let err = ((cx - want.0).powi(2) + (cy - want.1).powi(2)).sqrt();
+        // A cross-fade also centres on the midpoint but leaves only the
+        // overlap of the two squares bright; a real in-between frame keeps
+        // the whole 48×48 object.
+        let bright = img.rgba.chunks(4).filter(|p| p[0] > 160).count();
+        eprintln!("FSR 3 phase {phase:?}: centroid ({cx:.1}, {cy:.1}), expected ({}, {}), error {err:.1} px, {bright} bright px", want.0, want.1);
+        assert!(err < 4.0, "phase {phase:?}: got ({cx}, {cy}) want {want:?}");
+        assert!(bright > 1800, "phase {phase:?}: only {bright} bright pixels, looks like a cross-fade");
+    }
+}

@@ -159,14 +159,6 @@ impl Fsr3FrameGen {
         })
     }
 
-    pub fn display_size(&self) -> (u32, u32) {
-        self.display
-    }
-
-    pub fn render_size(&self) -> (u32, u32) {
-        self.render
-    }
-
     /// Record one interpolated frame into `enc`. `inputs.current` must be an
     /// Rgba16Float display-size texture with TEXTURE_BINDING | COPY_SRC;
     /// `inputs.output` Rgba16Float display-size with STORAGE_BINDING |

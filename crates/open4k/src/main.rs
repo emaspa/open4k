@@ -216,6 +216,7 @@ fn main() -> eframe::Result<()> {
     };
     let _ = gpu::CAPS.set(gpu.caps.clone());
     gpu::ngx::init(&gpu.device, gpu.caps.ngx_extensions);
+    let _ = gpu::FSR3_OK.set(gpu::fsr3::supported(&gpu.device));
     let wgpu_options = egui_wgpu::WgpuConfiguration {
         wgpu_setup: egui_wgpu::WgpuSetup::Existing(egui_wgpu::WgpuSetupExisting {
             instance: gpu.instance,

@@ -341,9 +341,12 @@ pub fn caps() -> device::GpuCaps {
     CAPS.get().cloned().unwrap_or_default()
 }
 
-/// Whether FSR 3 is part of this build and can run on this device.
+/// Set at startup: whether the device can run FSR 3.
+pub static FSR3_OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Whether FSR 3 can run on this device.
 pub fn fsr3_available() -> bool {
-    cfg!(feature = "fsr3") && caps().fsr3()
+    FSR3_OK.get().copied().unwrap_or(false)
 }
 
 /// Device features the processor can take advantage of.

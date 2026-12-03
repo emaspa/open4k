@@ -260,7 +260,7 @@ fn processor_fsr1(device: &wgpu::Device, queue: &wgpu::Queue, v: &[f32], w: u32,
 }
 
 #[test]
-fn upscaler_beats_spatial_on_moving_scene() {
+fn upscaler_stays_near_bilinear_on_moving_scene() {
     let Some((device, queue)) = device() else { return };
     let (dw, dh) = (1920u32, 1080u32);
     let (rw, rh) = (960u32, 540u32);

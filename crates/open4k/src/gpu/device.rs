@@ -32,17 +32,8 @@ pub struct Gpu {
 pub struct GpuCaps {
     /// Storage images can be read and written without a format in SPIR-V.
     pub storage_without_format: bool,
-    /// SPIR-V passthrough shader modules are available.
-    pub passthrough: bool,
     /// Every extension NGX asked for was enabled.
     pub ngx_extensions: bool,
-}
-
-impl GpuCaps {
-    /// Whether the FSR 3 passes can run on this device.
-    pub fn fsr3(&self) -> bool {
-        self.storage_without_format && self.passthrough
-    }
 }
 
 pub fn limits() -> wgpu::Limits {
@@ -159,7 +150,6 @@ pub fn create(want_ngx: bool) -> Result<Gpu> {
         .map_err(|e| anyhow!("wgpu-hal device: {e}"))?;
         let caps = GpuCaps {
             storage_without_format,
-            passthrough: features.contains(wgpu::Features::PASSTHROUGH_SHADERS),
             ngx_extensions: ngx_ok,
         };
         (open, caps)

@@ -109,10 +109,6 @@ impl Shader {
         Ok(Self { name, module, refl, pipelines: HashMap::new() })
     }
 
-    pub fn local_size(&self) -> [u32; 3] {
-        self.refl.local_size
-    }
-
     #[cfg(test)]
     pub fn reflection(&self) -> &Reflection {
         &self.refl

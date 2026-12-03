@@ -24,12 +24,13 @@ custom EDID upload (4K X), USB speed (4K X), and audio input and hardware scaler
 - Colour handling on the GPU. Input can be NV12, YUY2, UYVY, I420, P010, RGBA
   or BGRA, with BT.601/709/2020 matrices, limited or full range, and PQ/HLG to
   SDR tone mapping. Brightness, contrast, saturation and gamma sliders.
-- Upscaling with NVIDIA DLSS, AMD FSR 1 (EASU + RCAS sharpening), Lanczos-3
-  with anti-ringing, bicubic, bilinear or nearest. Output can follow the
+- Upscaling with NVIDIA DLSS, AMD FSR 3, AMD FSR 1 (EASU + RCAS sharpening),
+  Lanczos-3 with anti-ringing, bicubic, bilinear or nearest. Output can follow the
   window, stay at source size, or be fixed at 1080p, 1440p or 2160p.
 - Frame generation on captured video, with Open4K's own interpolation (any
-  Vulkan GPU, adaptive or fixed 2× to 6×) or NVIDIA DLSS Frame Generation
-  (2×, or up to 6× with multi-frame generation on an RTX 50). Details below.
+  Vulkan GPU, adaptive or fixed 2× to 6×), NVIDIA DLSS Frame Generation (2×,
+  or up to 6× with multi-frame generation on an RTX 50) or AMD FSR 3 frame
+  generation (2×, any GPU). Details below.
 - Recording to MKV or fragmented MP4. Encoders are detected at startup: NVENC
   (HEVC, H.264, AV1), VA-API, x264, x265 and SVT-AV1. Audio is Opus or AAC.
   You can record the original signal, which goes into the encoder without
@@ -85,6 +86,28 @@ Measured on an RTX 5090 (driver 595.99): the exported motion vectors are off by
 0.11 px rms on a sub-pixel pan, DLSS-G at 2× places a moving object 2.5 px
 from the true midpoint, and 4× spaces its three frames within 5 px of linear
 on a 43 px move.
+
+### FSR 3
+
+AMD's FSR 3 upscaler, optical flow and frame interpolation run from the
+FidelityFX SDK's own HLSL, compiled to SPIR-V with dxc and dispatched through
+wgpu (`crates/open4k/src/gpu/fsr3`). It needs no AMD driver or library, so it
+runs on any GPU whose Vulkan driver supports SPIR-V passthrough and storage
+images without a declared format. It gets the same motion vectors and flat
+depth as DLSS.
+
+- **FSR 3 frame generation** places a moving object within 0.7 px of the true
+  midpoint, as a whole object rather than a cross-fade, and costs 1.2 ms per
+  4K frame on an RTX 5090.
+- **The FSR 3 upscaler** is tuned for jittered game frames. On video without
+  jitter it ends up slightly softer than bilinear on a moving scene (27.8 dB
+  against 28.1 dB, with FSR 1 at 29.0 dB), so it's there mainly for
+  completeness. FSR 3 frame generation works on top of any upscaler, so FSR 1
+  with FSR 3 frame generation is a good combination.
+
+The vendored shaders are in `third_party/fidelityfx` with a note on the two
+edits Vulkan needed. The compiled `.spv` files are committed, so building
+needs no dxc; `tools/fsr3/build-shaders.sh` regenerates them.
 
 Still planned: `VK_NV_optical_flow` as a motion source on NVIDIA, RIFE through
 ONNX Runtime, and NVIDIA Image Scaling. lsfg-vk was ruled out because its
@@ -156,13 +179,17 @@ As of 2026-12-03:
 
 ```
 crates/elgato4k   device control library (from upstream, plus V4L2 writes)
-crates/open4k     the app: gpu/ (shaders, processor), media/ (capture, audio,
-                  recorder, devices), control.rs, ui/
+crates/open4k     the app: gpu/ (shaders, processor, ngx/ for DLSS, fsr3/),
+                  media/ (capture, audio, recorder, devices), control.rs, ui/
+third_party/      AMD FidelityFX FSR 3 HLSL (MIT)
 packaging/        udev rule, .desktop file
 tools/kernel/     uvcvideo quirk patch for issue #8
+tools/fsr3/       FSR 3 shader build script
 ```
 
 ## Licence
 
 GPL-3.0-or-later, inherited from elgato4k-linux. The FSR 1 shaders are ported
-from AMD's MIT-licensed code; see `THIRD_PARTY_NOTICES.md`.
+from AMD's MIT-licensed code and the FSR 3 shaders are AMD's MIT-licensed
+HLSL; see `THIRD_PARTY_NOTICES.md`. The DLSS SDK is not included (see
+Building).

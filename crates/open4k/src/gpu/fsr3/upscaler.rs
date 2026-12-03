@@ -153,10 +153,6 @@ impl Fsr3Upscaler {
         })
     }
 
-    pub fn render_size(&self) -> (u32, u32) {
-        self.render
-    }
-
     #[cfg(test)]
     pub(super) fn debug_images(&self) -> Vec<(&'static str, &wgpu::Texture)> {
         vec![
@@ -179,10 +175,6 @@ impl Fsr3Upscaler {
             ("spd_mips", &self.spd_mips.texture),
             ("constant_depth", &self.constant_depth.texture),
         ]
-    }
-
-    pub fn display_size(&self) -> (u32, u32) {
-        self.display
     }
 
     /// Record one upscaled frame into `enc`. Submit `enc` before calling

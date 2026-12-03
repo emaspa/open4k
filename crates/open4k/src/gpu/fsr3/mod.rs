@@ -18,7 +18,7 @@
 //! - no jitter.
 
 // Not wired into the app yet: the processor will call this behind a setting.
-#![allow(dead_code)]
+
 
 mod exec;
 mod framegen;

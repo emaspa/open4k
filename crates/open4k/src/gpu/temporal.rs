@@ -30,9 +30,7 @@ pub(super) struct Temporal {
     dlssg_failed: bool,
     /// The DLSS frame generator has seen at least one frame since a reset.
     dlssg_primed: bool,
-    #[cfg(feature = "fsr3")]
     fsr3_up: Option<super::fsr3::Fsr3Upscaler>,
-    #[cfg(feature = "fsr3")]
     fsr3_fg: Option<super::fsr3::Fsr3FrameGen>,
     /// The upscaler's history matches the frame before the newest one.
     up_primed: bool,
@@ -86,9 +84,7 @@ impl Temporal {
             dlssg: None,
             dlssg_failed: false,
             dlssg_primed: false,
-            #[cfg(feature = "fsr3")]
             fsr3_up: None,
-            #[cfg(feature = "fsr3")]
             fsr3_fg: None,
             up_primed: false,
         }
@@ -153,7 +149,6 @@ impl Processor {
         if enhance.upscaler != Upscaler::Dlss {
             temporal.dlss = None;
         }
-        #[cfg(feature = "fsr3")]
         if enhance.upscaler != Upscaler::Fsr3 {
             temporal.fsr3_up = None;
         }
@@ -189,7 +184,6 @@ impl Processor {
                 }
             }
         }
-        #[cfg(feature = "fsr3")]
         if enhance.upscaler == Upscaler::Fsr3 {
             if !upscaling {
                 used = Upscaler::Lanczos;
@@ -206,11 +200,6 @@ impl Processor {
                     }
                 }
             }
-        }
-        #[cfg(not(feature = "fsr3"))]
-        if enhance.upscaler == Upscaler::Fsr3 {
-            used = Upscaler::Fsr1;
-            up_note = "FSR 3 isn't part of this build, using FSR 1".into();
         }
 
         let out_idx = newest;
@@ -244,7 +233,6 @@ impl Processor {
                     }
                 }
             }
-            #[cfg(feature = "fsr3")]
             Upscaler::Fsr3 => {
                 let u = temporal.fsr3_up.as_mut().unwrap();
                 let reset = !(temporal.up_primed && continuous);
@@ -282,7 +270,6 @@ impl Processor {
             temporal.dlssg = None;
             temporal.dlssg_primed = false;
         }
-        #[cfg(feature = "fsr3")]
         if enhance.framegen_engine != FrameGenEngine::Fsr3 || count == 0 {
             temporal.fsr3_fg = None;
         }
@@ -292,7 +279,6 @@ impl Processor {
             temporal.ensure_gen(&self.device, &self.queue, count);
             match enhance.framegen_engine {
                 FrameGenEngine::Dlss => self.dlssg_stage(&mut temporal, &mut enc, &mut cmds, out_idx, count, continuous, seq),
-                #[cfg(feature = "fsr3")]
                 FrameGenEngine::Fsr3 => {
                     if temporal.fsr3_fg.is_none() {
                         match super::fsr3::Fsr3FrameGen::new(&self.device, size, src) {
@@ -321,9 +307,7 @@ impl Processor {
                         self.stats.framegen_note = "FSR 3 frame generation 2×".into();
                     }
                 }
-                _ => {
-                    self.stats.framegen_note = "FSR 3 frame generation isn't part of this build".into();
-                }
+                FrameGenEngine::Builtin => {}
             }
         } else {
             self.stats.framegen_note.clear();

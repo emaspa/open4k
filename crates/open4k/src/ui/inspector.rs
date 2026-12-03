@@ -347,7 +347,7 @@ impl App {
                 ui,
                 match e.upscaler {
                     Upscaler::Dlss => "NVIDIA's temporal upscaler, fed with Open4K's motion vectors. Captured video has no camera jitter, so it gains detail only from the picture's own motion; compare it with FSR 1 on your source. Only active when the output is larger than the source.",
-                    Upscaler::Fsr3 => "AMD's temporal upscaler (FidelityFX SDK), on any GPU. Same inputs and caveats as DLSS.",
+                    Upscaler::Fsr3 => "AMD's temporal upscaler, run from the FidelityFX shaders on any GPU. It's built for jittered game frames and comes out softer than FSR 1 on video; FSR 3 frame generation works with any upscaler.",
                     Upscaler::Fsr1 => "Edge-adaptive spatial upscaler. Best for games and sharp content. Falls back to Lanczos when downscaling.",
                     Upscaler::Lanczos => "High-quality windowed-sinc resampler with anti-ringing.",
                     Upscaler::Bicubic => "Smooth Catmull-Rom interpolation.",
