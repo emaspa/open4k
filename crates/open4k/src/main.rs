@@ -197,6 +197,7 @@ fn main() -> eframe::Result<()> {
         }
     };
     let _ = gpu::CAPS.set(gpu.caps.clone());
+    gpu::ngx::init(&gpu.device, gpu.caps.ngx_extensions);
     let wgpu_options = egui_wgpu::WgpuConfiguration {
         wgpu_setup: egui_wgpu::WgpuSetup::Existing(egui_wgpu::WgpuSetupExisting {
             instance: gpu.instance,

@@ -6,6 +6,15 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["dlss"]
+# DLSS Super Resolution and Frame Generation through NVIDIA NGX. Needs the
+# DLSS SDK at build time (see build.rs); builds without it otherwise.
+dlss = ["dep:cc"]
+
+[build-dependencies]
+cc = { version = "1", optional = true }
+
 [dependencies]
 elgato4k-linux = { path = "../elgato4k", default-features = false }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts", "persistence"] }

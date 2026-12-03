@@ -2654,6 +2654,7 @@ dependencies = [
  "anyhow",
  "ash",
  "bytemuck",
+ "cc",
  "chrono",
  "crossbeam-channel",
  "directories",
