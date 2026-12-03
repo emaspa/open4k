@@ -9,6 +9,9 @@
 //! Without the DLSS SDK at build time (`has_dlss` unset) everything here
 //! reports "not available".
 
+// Without the SDK most of this module is stubs that never construct values.
+#![cfg_attr(not(has_dlss), allow(dead_code))]
+
 use std::ffi::CString;
 #[cfg(has_dlss)]
 use std::ffi::{CStr, c_char, c_void};
@@ -79,7 +82,8 @@ fn wide(s: &str) -> Vec<WChar> {
 #[cfg_attr(not(has_dlss), allow(dead_code))]
 struct Paths {
     data: Vec<WChar>,
-    libs: Vec<Vec<WChar>>,
+    /// Backing storage for `ptrs`.
+    _libs: Vec<Vec<WChar>>,
     ptrs: Vec<*const WChar>,
 }
 
@@ -106,7 +110,7 @@ impl Paths {
         }
         let libs: Vec<Vec<WChar>> = libs.iter().map(|s| wide(s)).collect();
         let ptrs = libs.iter().map(|v| v.as_ptr()).collect();
-        Self { data: wide(&data.display().to_string()), libs, ptrs }
+        Self { data: wide(&data.display().to_string()), _libs: libs, ptrs }
     }
 }
 
@@ -162,7 +166,6 @@ mod ffi {
             dlss_init: *mut i32,
             dlssg_init: *mut i32,
         ) -> i32;
-        pub fn o4k_ngx_shutdown();
         pub fn o4k_dlss_optimal(
             out_w: u32,
             out_h: u32,
@@ -353,13 +356,6 @@ fn init_inner(_device: &wgpu::Device, _extensions_ok: bool) -> Result<NgxInfo> {
     Err(anyhow::anyhow!("built without the DLSS SDK"))
 }
 
-pub fn shutdown() {
-    #[cfg(has_dlss)]
-    if INFO.get().is_some_and(|i| i.error.is_none()) {
-        unsafe { ffi::o4k_ngx_shutdown() };
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Command recording helpers
 // ---------------------------------------------------------------------------
@@ -447,8 +443,6 @@ fn image(tex: &wgpu::Texture, view: &wgpu::TextureView) -> ffi::O4kImage {
 pub struct Dlss {
     #[cfg(has_dlss)]
     handle: *mut c_void,
-    pub input: (u32, u32),
-    pub output: (u32, u32),
     pub quality: Quality,
     device: wgpu::Device,
 }
@@ -504,7 +498,7 @@ impl Dlss {
             if !ngx_ok(r) || handle.is_null() {
                 return Err(ngx_err("DLSS create", r));
             }
-            Ok((Self { handle, input, output, quality, device: device.clone() }, cmd))
+            Ok((Self { handle, quality, device: device.clone() }, cmd))
         }
         #[cfg(not(has_dlss))]
         {
@@ -562,8 +556,6 @@ impl Drop for Dlss {
 pub struct DlssG {
     #[cfg(has_dlss)]
     handle: *mut c_void,
-    pub size: (u32, u32),
-    pub render: (u32, u32),
     device: wgpu::Device,
 }
 
@@ -580,7 +572,7 @@ impl DlssG {
             if !ngx_ok(r) || handle.is_null() {
                 return Err(ngx_err("DLSS frame generation create", r));
             }
-            Ok((Self { handle, size, render, device: device.clone() }, cmd))
+            Ok((Self { handle, device: device.clone() }, cmd))
         }
         #[cfg(not(has_dlss))]
         {

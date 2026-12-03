@@ -251,7 +251,7 @@ impl App {
                         // Enhancement summary chips.
                         let fg = self.cfg.enhance.framegen;
                         if fg != FrameGen::Off {
-                            pill(ui, &format!("FG {}", match fg {
+                            pill(ui, &format!("{} {}", self.cfg.enhance.framegen_engine.short(), match fg {
                                 FrameGen::Adaptive => "auto".into(),
                                 f => format!("{}×", f.multiplier().unwrap_or(1)),
                             }), ACCENT);
@@ -319,8 +319,14 @@ impl App {
             format!("Input   {}×{}  {:.1} fps", st.source_size.0, st.source_size.1, self.input_rate.rate()),
             format!("Output  {}×{}  {:.1} fps", st.output_size.0, st.output_size.1, self.output_rate.rate()),
             format!("Scaler  {}", self.cfg.enhance.upscaler.label()),
-            format!("FrameGen {}", self.cfg.enhance.framegen.label()),
+            format!("FrameGen {} · {}", self.cfg.enhance.framegen.label(), self.cfg.enhance.framegen_engine.short()),
         ];
+        if !st.upscaler_note.is_empty() {
+            lines.push(format!("  {}", st.upscaler_note));
+        }
+        if !st.framegen_note.is_empty() {
+            lines.push(format!("  {}", st.framegen_note));
+        }
         if self.cfg.enhance.framegen.enabled() {
             lines.push(format!("  generated {}  phase {:.2}", st.interpolated, st.last_phase));
         }
@@ -375,6 +381,8 @@ fn short_upscaler(u: crate::config::Upscaler) -> &'static str {
         Bicubic => "Bicubic",
         Lanczos => "Lanczos",
         Fsr1 => "FSR 1",
+        Dlss => "DLSS",
+        Fsr3 => "FSR 3",
     }
 }
 

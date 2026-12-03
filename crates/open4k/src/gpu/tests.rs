@@ -24,7 +24,7 @@ fn hash(i: i64, j: i64, seed: u32) -> f32 {
 }
 
 /// Multi-octave value noise in [0, 1] at continuous position (x, y).
-fn value_noise(x: f32, y: f32, seed: u32) -> f32 {
+pub(super) fn value_noise(x: f32, y: f32, seed: u32) -> f32 {
     let mut acc = 0.0;
     let mut norm = 0.0;
     for (o, cell) in [32.0f32, 16.0, 8.0, 4.0].into_iter().enumerate() {
@@ -44,7 +44,7 @@ fn value_noise(x: f32, y: f32, seed: u32) -> f32 {
 
 /// NV12 frame: textured background panned by `pan`, plus a brighter
 /// textured square whose top-left corner is at (sx, sy).
-fn nv12_scene(w: u32, h: u32, sx: u32, sy: u32, size: u32, pan: (f32, f32)) -> (Vec<u8>, Vec<u8>) {
+pub(super) fn nv12_scene(w: u32, h: u32, sx: u32, sy: u32, size: u32, pan: (f32, f32)) -> (Vec<u8>, Vec<u8>) {
     let mut y = vec![0u8; (w * h) as usize];
     for j in 0..h {
         for i in 0..w {
@@ -65,7 +65,7 @@ fn nv12_square(w: u32, h: u32, sx: u32, sy: u32, size: u32) -> (Vec<u8>, Vec<u8>
     nv12_scene(w, h, sx, sy, size, (0.0, 0.0))
 }
 
-fn frame<'a>(w: u32, h: u32, y: &'a [u8], uv: &'a [u8]) -> FrameData<'a> {
+pub(super) fn frame<'a>(w: u32, h: u32, y: &'a [u8], uv: &'a [u8]) -> FrameData<'a> {
     FrameData {
         format: PixFmt::Nv12,
         width: w,
@@ -75,7 +75,7 @@ fn frame<'a>(w: u32, h: u32, y: &'a [u8], uv: &'a [u8]) -> FrameData<'a> {
     }
 }
 
-fn read_final(p: &mut Processor) -> super::readback::Image {
+pub(super) fn read_final(p: &mut Processor) -> super::readback::Image {
     let tex = p.final_texture().unwrap();
     let mut rb: Readback<()> = Readback::new(p.device(), tex.width, tex.height, 1);
     let mut enc = p.device().create_command_encoder(&Default::default());
@@ -85,7 +85,7 @@ fn read_final(p: &mut Processor) -> super::readback::Image {
     rb.collect(p.device(), true).pop().unwrap().1
 }
 
-fn dump(img: &super::readback::Image, name: &str) {
+pub(super) fn dump(img: &super::readback::Image, name: &str) {
     if let Ok(dir) = std::env::var("OPEN4K_DUMP") {
         let path = std::path::Path::new(&dir).join(format!("{name}.png"));
         image::save_buffer(&path, &img.rgba, img.width, img.height, image::ExtendedColorType::Rgba8).unwrap();
@@ -93,7 +93,7 @@ fn dump(img: &super::readback::Image, name: &str) {
 }
 
 /// Centroid (x) of bright pixels.
-fn bright_centroid(img: &super::readback::Image) -> Option<(f32, f32)> {
+pub(super) fn bright_centroid(img: &super::readback::Image) -> Option<(f32, f32)> {
     let (mut sx, mut sy, mut n) = (0f64, 0f64, 0f64);
     for y in 0..img.height {
         for x in 0..img.width {

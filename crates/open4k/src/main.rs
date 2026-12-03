@@ -26,6 +26,7 @@ pub struct Cli {
     pub record_secs: Option<f64>,
     pub record_enhanced: bool,
     pub upscaler: Option<config::Upscaler>,
+    pub fg_engine: Option<config::FrameGenEngine>,
     pub output: Option<config::OutputSize>,
 }
 
@@ -36,9 +37,10 @@ USAGE: open4k [OPTIONS]
 
 OPTIONS:
   --source <SRC>        /dev/videoN, a video file, or `test`
-  --framegen <MODE>     off | adaptive | 2x | 3x | 4x
+  --framegen <MODE>     off | adaptive | 2x | 3x | 4x | 6x
+  --fg-engine <E>       builtin | dlss | fsr3
   --tab <TAB>           device | picture | enhance | audio | record
-  --upscaler <U>        fsr | lanczos | bicubic | bilinear | nearest
+  --upscaler <U>        dlss | fsr3 | fsr | lanczos | bicubic | bilinear | nearest
   --output <SIZE>       window | source | 1080p | 1440p | 2160p
   --record <SECS>       record for SECS once video arrives, then quit
   --record-enhanced     record the enhanced output instead of the original
@@ -59,6 +61,7 @@ fn parse_cli() -> Result<Option<Cli>, String> {
         record_secs: None,
         record_enhanced: false,
         upscaler: None,
+        fg_engine: None,
         output: None,
     };
     let mut args = std::env::args().skip(1);
@@ -89,7 +92,16 @@ fn parse_cli() -> Result<Option<Cli>, String> {
                     "2x" => FrameGen::X2,
                     "3x" => FrameGen::X3,
                     "4x" => FrameGen::X4,
+                    "6x" => FrameGen::X6,
                     m => return Err(format!("unknown frame generation mode {m}")),
+                })
+            }
+            "--fg-engine" => {
+                cli.fg_engine = Some(match val("--fg-engine")?.as_str() {
+                    "builtin" | "open4k" => config::FrameGenEngine::Builtin,
+                    "dlss" => config::FrameGenEngine::Dlss,
+                    "fsr3" => config::FrameGenEngine::Fsr3,
+                    e => return Err(format!("unknown frame generation engine {e}")),
                 })
             }
             "--record" => cli.record_secs = Some(val("--record")?.parse().map_err(|_| "bad --record")?),
@@ -97,6 +109,8 @@ fn parse_cli() -> Result<Option<Cli>, String> {
             "--upscaler" => {
                 cli.upscaler = Some(match val("--upscaler")?.as_str() {
                     "fsr" | "fsr1" => config::Upscaler::Fsr1,
+                    "dlss" => config::Upscaler::Dlss,
+                    "fsr3" => config::Upscaler::Fsr3,
                     "lanczos" => config::Upscaler::Lanczos,
                     "bicubic" => config::Upscaler::Bicubic,
                     "bilinear" => config::Upscaler::Bilinear,
@@ -147,6 +161,10 @@ struct Shell {
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let dt = ui.ctx().input(|i| i.stable_dt) as f64;
+        if dt > 0.001 && dt < 0.1 {
+            self.app.display_interval = self.app.display_interval * 0.9 + dt * 0.1;
+        }
         self.app.update_media();
         self.app.draw(ui);
         if self.app.wants_continuous_repaint() {

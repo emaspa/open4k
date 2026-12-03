@@ -10,6 +10,7 @@
 pub mod device;
 pub mod ngx;
 pub mod readback;
+mod temporal;
 
 use std::time::Instant;
 
@@ -195,6 +196,16 @@ struct ResampleParams {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct MvExportParams {
+    size: [u32; 2],
+    grid: [u32; 2],
+    level_size: [f32; 2],
+    stride: f32,
+    _pad: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct RcasParams {
     size: [u32; 2],
     sharpness: f32,
@@ -238,7 +249,7 @@ impl Tex {
             w,
             h,
             format,
-            wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
         )
     }
 }
@@ -255,6 +266,7 @@ struct Pipelines {
     easu: wgpu::ComputePipeline,
     resample: wgpu::ComputePipeline,
     rcas: wgpu::ComputePipeline,
+    mvexport: wgpu::ComputePipeline,
 }
 
 fn compute(device: &wgpu::Device, label: &str, src: &str, entry: &str) -> wgpu::ComputePipeline {
@@ -287,6 +299,7 @@ impl Pipelines {
             easu: compute(device, "easu", include_str!("shaders/easu.wgsl"), "main"),
             resample: compute(device, "resample", include_str!("shaders/resample.wgsl"), "main"),
             rcas: compute(device, "rcas", include_str!("shaders/rcas.wgsl"), "main"),
+            mvexport: compute(device, "mvexport", include_str!("shaders/mvexport.wgsl"), "main"),
         }
     }
 }
@@ -327,6 +340,11 @@ pub fn caps() -> device::GpuCaps {
     CAPS.get().cloned().unwrap_or_default()
 }
 
+/// Whether FSR 3 is part of this build and can run on this device.
+pub fn fsr3_available() -> bool {
+    cfg!(feature = "fsr3") && caps().fsr3()
+}
+
 /// Device features the processor can take advantage of.
 pub fn wanted_features(adapter: &wgpu::Adapter) -> wgpu::Features {
     adapter.features() & (wgpu::Features::TEXTURE_FORMAT_16BIT_NORM | wgpu::Features::TIMESTAMP_QUERY)
@@ -340,6 +358,9 @@ pub struct Stats {
     pub interpolated: u64,
     pub last_phase: f32,
     pub cpu_upload_ms: f32,
+    /// What the temporal stage actually ran (e.g. a fallback), if anything.
+    pub upscaler_note: String,
+    pub framegen_note: String,
 }
 
 pub struct Processor {
@@ -363,6 +384,18 @@ pub struct Processor {
     pub final_generation: u64,
     pub stats: Stats,
     supports_p010: bool,
+    /// Per-pixel motion vectors (newest → older, source pixels) and a
+    /// constant depth plane, for DLSS / FSR 3.
+    mv: Option<Tex>,
+    depth: Option<Tex>,
+    temporal: Option<temporal::Temporal>,
+    /// Output size of the last repaint; the temporal stage renders at it.
+    target: Option<(u32, u32)>,
+    /// Generated frames per real frame for vendor frame generation.
+    vendor_frames: u32,
+    /// Time between the two newest source frames.
+    frame_ms: f32,
+    messages: Vec<String>,
 }
 
 impl Processor {
@@ -397,6 +430,13 @@ impl Processor {
             final_generation: 0,
             stats: Stats::default(),
             supports_p010,
+            mv: None,
+            depth: None,
+            temporal: None,
+            target: None,
+            vendor_frames: 1,
+            frame_ms: 16.7,
+            messages: Vec::new(),
         }
     }
 
@@ -438,6 +478,23 @@ impl Processor {
         self.older = None;
         self.motion_valid = false;
         self.stats = Stats::default();
+        self.temporal = None;
+    }
+
+    /// Number of frames a vendor frame generator should make per real
+    /// frame (multiplier − 1); clamped to what the engine supports.
+    pub fn set_vendor_frames(&mut self, n: u32) {
+        self.vendor_frames = n.max(1);
+    }
+
+    /// Problems worth telling the user about (each reported once).
+    pub fn take_messages(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.messages)
+    }
+
+    fn report(&mut self, msg: String) {
+        tracing::warn!("{msg}");
+        self.messages.push(msg);
     }
 
     fn uniform<T: Pod>(&self, v: &T) -> wgpu::Buffer {
@@ -549,6 +606,24 @@ impl Processor {
             level_sizes: sizes,
         });
         self.mid = Some(Tex::storage(&self.device, "interp", w, h, RGB_FORMAT));
+        self.mv = Some(Tex::storage(&self.device, "motion-vectors", w, h, wgpu::TextureFormat::Rg32Float));
+        let depth = Tex::new(
+            &self.device,
+            "depth",
+            w,
+            h,
+            wgpu::TextureFormat::R32Float,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        );
+        let plane = vec![0.5f32; (w * h) as usize];
+        self.queue.write_texture(
+            depth.texture.as_image_copy(),
+            bytemuck::cast_slice(&plane),
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+        self.depth = Some(depth);
+        self.temporal = None;
         self.motion_base_width = base_width;
         self.newest = None;
         self.older = None;
@@ -676,20 +751,58 @@ impl Processor {
             }
         }
 
+        if let Some(prev) = self.newest.and_then(|i| self.slots[i].meta) {
+            let dt = meta.arrival.saturating_duration_since(prev.arrival).as_secs_f32() * 1000.0;
+            if dt > 1.0 && dt < 500.0 {
+                self.frame_ms = dt;
+            }
+        }
         self.slots[target].meta = Some(meta);
         self.older = self.newest;
         self.newest = Some(target);
         self.motion_valid = false;
 
-        if enhance.framegen.enabled()
+        let temporal = self.temporal_mode(enhance) && !enhance.show_motion;
+        if (enhance.framegen.enabled() || temporal)
             && let (Some(a), Some(b)) = (self.older, self.newest) {
                 self.estimate_motion(&mut enc, a, b);
                 self.motion_valid = true;
             }
-        self.queue.submit([enc.finish()]);
+        let cmds = if temporal {
+            self.encode_mvexport(&mut enc, target);
+            self.temporal_stage(enc, target, self.older, enhance)
+        } else {
+            self.temporal = None;
+            vec![enc.finish()]
+        };
+        self.queue.submit(cmds);
         self.stats.frames_in += 1;
         self.stats.source_size = (w, h);
         self.stats.cpu_upload_ms = t0.elapsed().as_secs_f32() * 1000.0;
+    }
+
+    /// Dense motion vectors for the newest frame (zero without motion data).
+    fn encode_mvexport(&self, enc: &mut wgpu::CommandEncoder, newest: usize) {
+        let mv = self.mv.as_ref().unwrap();
+        let motion = self.motion.as_ref().unwrap();
+        let (lw, lh) = motion.level_sizes[0];
+        let older = self.older.filter(|_| self.motion_valid).unwrap_or(newest);
+        // Without motion, a zero field: bind a zero-sized grid reading the
+        // (unused) backward field and the same frame twice.
+        let (grid, flow) = if self.motion_valid { ([motion.bwd.width, motion.bwd.height], &motion.bwd.view) } else { ([1, 1], &self.dummy.view) };
+        let ub = self.uniform(&MvExportParams { size: [mv.width, mv.height], grid, level_size: [lw as f32, lh as f32], stride: MOTION_STRIDE, _pad: 0.0 });
+        let bg = self.bind(
+            &self.pipes.mvexport,
+            &[
+                (0, ub.as_entire_binding()),
+                (1, wgpu::BindingResource::TextureView(&self.slots[newest].rgb.view)),
+                (2, wgpu::BindingResource::TextureView(&self.slots[older].rgb.view)),
+                (3, wgpu::BindingResource::TextureView(flow)),
+                (4, wgpu::BindingResource::Sampler(&self.linear)),
+                (5, wgpu::BindingResource::TextureView(&mv.view)),
+            ],
+        );
+        Self::dispatch(enc, &self.pipes.mvexport, &bg, mv.width, mv.height, (16, 8));
     }
 
     fn estimate_motion(&self, enc: &mut wgpu::CommandEncoder, a: usize, b: usize) {
@@ -795,18 +908,25 @@ impl Processor {
     pub fn render(&mut self, phase: Option<f32>, out_size: (u32, u32), enhance: &EnhanceSettings) -> bool {
         let Some(newest) = self.newest else { return false };
         let (ow, oh) = (out_size.0.clamp(16, 8192), out_size.1.clamp(16, 8192));
+        self.target = Some((ow, oh));
         self.ensure_outputs(ow, oh);
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("render") });
-        let src_view = self.encode_source(&mut enc, newest, phase, enhance);
-        let src_view = match src_view {
-            SourceSel::Slot(i) => &self.slots[i].rgb.view,
-            SourceSel::Mid => &self.mid.as_ref().unwrap().view,
-        };
-        let (sw, sh) = (self.slots[newest].rgb.width, self.slots[newest].rgb.height);
-        let upscaled = self.upscaled.as_ref().unwrap();
-        let final_tex = self.final_tex.as_ref().unwrap();
-        self.encode_scale(&mut enc, src_view, (sw, sh), upscaled, enhance);
-        self.encode_sharpen(&mut enc, upscaled, final_tex, enhance);
+        let temporal = self.temporal_mode(enhance) && !enhance.show_motion;
+        if temporal && let Some(sel) = self.temporal_source(&mut enc, phase, (ow, oh), enhance) {
+            let src = self.temporal_tex(sel);
+            self.encode_sharpen(&mut enc, src, self.final_tex.as_ref().unwrap(), enhance);
+        } else {
+            let src_view = self.encode_source(&mut enc, newest, phase, enhance);
+            let src_view = match src_view {
+                SourceSel::Slot(i) => &self.slots[i].rgb.view,
+                SourceSel::Mid => &self.mid.as_ref().unwrap().view,
+            };
+            let (sw, sh) = (self.slots[newest].rgb.width, self.slots[newest].rgb.height);
+            let upscaled = self.upscaled.as_ref().unwrap();
+            let final_tex = self.final_tex.as_ref().unwrap();
+            self.encode_scale(&mut enc, src_view, (sw, sh), upscaled, enhance.upscaler);
+            self.encode_sharpen(&mut enc, upscaled, final_tex, enhance);
+        }
         self.queue.submit([enc.finish()]);
         self.stats.output_size = (ow, oh);
         true
@@ -832,8 +952,25 @@ impl Processor {
     }
 
     fn encode_interp(&self, enc: &mut wgpu::CommandEncoder, a: usize, b: usize, t: f32, debug: bool) {
-        let motion = self.motion.as_ref().unwrap();
         let mid = self.mid.as_ref().unwrap();
+        self.encode_interp_views(enc, a, b, &self.slots[a].rgb.view, &self.slots[b].rgb.view, mid, t, debug);
+    }
+
+    /// Motion-compensated interpolation of `img_a` / `img_b` (any size; the
+    /// motion comes from slots `a` and `b`) into `mid` at phase `t`.
+    #[allow(clippy::too_many_arguments)]
+    fn encode_interp_views(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        a: usize,
+        b: usize,
+        img_a: &wgpu::TextureView,
+        img_b: &wgpu::TextureView,
+        mid: &Tex,
+        t: f32,
+        debug: bool,
+    ) {
+        let motion = self.motion.as_ref().unwrap();
         let (lw, lh) = motion.level_sizes[0];
         let ub = self.uniform(&BilateralParams {
             grid: [motion.vt.width, motion.vt.height],
@@ -881,8 +1018,8 @@ impl Processor {
             &self.pipes.interp,
             &[
                 (0, ub.as_entire_binding()),
-                (1, wgpu::BindingResource::TextureView(&self.slots[a].rgb.view)),
-                (2, wgpu::BindingResource::TextureView(&self.slots[b].rgb.view)),
+                (1, wgpu::BindingResource::TextureView(img_a)),
+                (2, wgpu::BindingResource::TextureView(img_b)),
                 (3, wgpu::BindingResource::TextureView(&motion.fwd.view)),
                 (4, wgpu::BindingResource::TextureView(&motion.bwd.view)),
                 (5, wgpu::BindingResource::Sampler(&self.linear)),
@@ -893,9 +1030,9 @@ impl Processor {
         Self::dispatch(enc, &self.pipes.interp, &bg, mid.width, mid.height, (16, 8));
     }
 
-    fn encode_scale(&self, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, (sw, sh): (u32, u32), dst: &Tex, enhance: &EnhanceSettings) {
+    fn encode_scale(&self, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, (sw, sh): (u32, u32), dst: &Tex, upscaler: Upscaler) {
         let upscaling = dst.width > sw || dst.height > sh;
-        if enhance.upscaler == Upscaler::Fsr1 && upscaling {
+        if upscaler == Upscaler::Fsr1 && upscaling {
             let (iw, ih, ow, oh) = (sw as f32, sh as f32, dst.width as f32, dst.height as f32);
             let p = EasuParams {
                 con0: [iw / ow, ih / oh, 0.5 * iw / ow - 0.5, 0.5 * ih / oh - 0.5],
@@ -918,12 +1055,13 @@ impl Processor {
             Self::dispatch(enc, &self.pipes.easu, &bg, dst.width, dst.height, (16, 8));
             return;
         }
-        let mode = match enhance.upscaler {
+        let mode = match upscaler {
             Upscaler::Nearest => 0,
             Upscaler::Bilinear => 1,
             Upscaler::Bicubic => 2,
-            // FSR is upscale-only; Lanczos handles downscaling well.
-            Upscaler::Lanczos | Upscaler::Fsr1 => 3,
+            // FSR is upscale-only; Lanczos handles downscaling well. The
+            // temporal upscalers land here only before their first frame.
+            Upscaler::Lanczos | Upscaler::Fsr1 | Upscaler::Dlss | Upscaler::Fsr3 => 3,
         };
         let ub = self.uniform(&ResampleParams {
             out_size: [dst.width, dst.height],
@@ -967,13 +1105,25 @@ impl Processor {
     /// enhanced recorder, independent of the on-screen output).
     pub fn render_into(&mut self, phase: Option<f32>, scratch: &Tex, out: &Tex, enhance: &EnhanceSettings, enc: &mut wgpu::CommandEncoder) -> bool {
         let Some(newest) = self.newest else { return false };
+        let temporal = self.temporal_mode(enhance) && !enhance.show_motion;
+        if temporal && let Some(size) = self.temporal.as_ref().map(|t| t.size)
+            && let Some(sel) = self.temporal_source(enc, phase, size, enhance) {
+                let src = self.temporal_tex(sel);
+                if (src.width, src.height) == (out.width, out.height) {
+                    self.encode_sharpen(enc, src, out, enhance);
+                } else {
+                    self.encode_scale(enc, &src.view, (src.width, src.height), scratch, Upscaler::Lanczos);
+                    self.encode_sharpen(enc, scratch, out, enhance);
+                }
+                return true;
+            }
         let sel = self.encode_source(enc, newest, phase, enhance);
         let src_view = match sel {
             SourceSel::Slot(i) => &self.slots[i].rgb.view,
             SourceSel::Mid => &self.mid.as_ref().unwrap().view,
         };
         let src_size = (self.slots[newest].rgb.width, self.slots[newest].rgb.height);
-        self.encode_scale(enc, src_view, src_size, scratch, enhance);
+        self.encode_scale(enc, src_view, src_size, scratch, enhance.upscaler);
         self.encode_sharpen(enc, scratch, out, enhance);
         true
     }
@@ -993,3 +1143,5 @@ enum SourceSel {
 
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, has_dlss))]
+mod ngx_tests;

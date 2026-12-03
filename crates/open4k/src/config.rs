@@ -12,10 +12,15 @@ pub enum Upscaler {
     Lanczos,
     /// AMD FidelityFX Super Resolution 1 (EASU + RCAS).
     Fsr1,
+    /// NVIDIA DLSS Super Resolution (temporal, RTX GPUs).
+    Dlss,
+    /// AMD FSR 3 upscaler (temporal, any GPU).
+    Fsr3,
 }
 
 impl Upscaler {
-    pub const ALL: [Upscaler; 5] = [Self::Fsr1, Self::Lanczos, Self::Bicubic, Self::Bilinear, Self::Nearest];
+    pub const ALL: [Upscaler; 7] =
+        [Self::Dlss, Self::Fsr3, Self::Fsr1, Self::Lanczos, Self::Bicubic, Self::Bilinear, Self::Nearest];
     pub fn label(self) -> &'static str {
         match self {
             Self::Nearest => "Nearest (pixel-perfect)",
@@ -23,7 +28,48 @@ impl Upscaler {
             Self::Bicubic => "Bicubic (Catmull-Rom)",
             Self::Lanczos => "Lanczos-3",
             Self::Fsr1 => "AMD FSR 1 (EASU)",
+            Self::Dlss => "NVIDIA DLSS",
+            Self::Fsr3 => "AMD FSR 3",
         }
+    }
+    /// Accumulates detail over several frames using motion vectors.
+    pub fn is_temporal(self) -> bool {
+        matches!(self, Self::Dlss | Self::Fsr3)
+    }
+}
+
+/// Which implementation generates the in-between frames.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum FrameGenEngine {
+    /// Open4K's own motion-compensated interpolation (any GPU, any phase).
+    #[default]
+    Builtin,
+    /// NVIDIA DLSS Frame Generation (RTX 40 and newer; multi-frame on RTX 50).
+    Dlss,
+    /// AMD FSR 3 frame generation (any GPU, 2× only).
+    Fsr3,
+}
+
+impl FrameGenEngine {
+    pub const ALL: [FrameGenEngine; 3] = [Self::Builtin, Self::Dlss, Self::Fsr3];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Builtin => "Open4K interpolation",
+            Self::Dlss => "NVIDIA DLSS Frame Generation",
+            Self::Fsr3 => "AMD FSR 3 Frame Generation",
+        }
+    }
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::Builtin => "Open4K",
+            Self::Dlss => "DLSS FG",
+            Self::Fsr3 => "FSR 3 FG",
+        }
+    }
+    /// Runs once per source frame at fixed phases (vendor engines), rather
+    /// than at whatever phase the display asks for.
+    pub fn is_vendor(self) -> bool {
+        self != Self::Builtin
     }
 }
 
@@ -35,10 +81,11 @@ pub enum FrameGen {
     X2,
     X3,
     X4,
+    X6,
 }
 
 impl FrameGen {
-    pub const ALL: [FrameGen; 5] = [Self::Off, Self::Adaptive, Self::X2, Self::X3, Self::X4];
+    pub const ALL: [FrameGen; 6] = [Self::Off, Self::Adaptive, Self::X2, Self::X3, Self::X4, Self::X6];
     pub fn label(self) -> &'static str {
         match self {
             Self::Off => "Off",
@@ -46,6 +93,7 @@ impl FrameGen {
             Self::X2 => "2× frame rate",
             Self::X3 => "3× frame rate",
             Self::X4 => "4× frame rate",
+            Self::X6 => "6× frame rate",
         }
     }
     pub fn multiplier(self) -> Option<u32> {
@@ -53,6 +101,7 @@ impl FrameGen {
             Self::X2 => Some(2),
             Self::X3 => Some(3),
             Self::X4 => Some(4),
+            Self::X6 => Some(6),
             _ => None,
         }
     }
@@ -178,6 +227,7 @@ pub struct EnhanceSettings {
     /// 0 = off, 1 = strongest.
     pub sharpness: f32,
     pub framegen: FrameGen,
+    pub framegen_engine: FrameGenEngine,
     pub motion_quality: MotionQuality,
     pub show_motion: bool,
 }
@@ -189,6 +239,7 @@ impl Default for EnhanceSettings {
             output: OutputSize::Window,
             sharpness: 0.25,
             framegen: FrameGen::Off,
+            framegen_engine: FrameGenEngine::Builtin,
             motion_quality: MotionQuality::Balanced,
             show_motion: false,
         }

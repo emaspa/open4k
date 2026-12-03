@@ -21,3 +21,6 @@ target
 #.idea/
 /target
 *.pcapng
+
+# Claude Code worktrees and local settings
+/.claude/

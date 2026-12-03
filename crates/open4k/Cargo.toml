@@ -11,6 +11,8 @@ default = ["dlss"]
 # DLSS Super Resolution and Frame Generation through NVIDIA NGX. Needs the
 # DLSS SDK at build time (see build.rs); builds without it otherwise.
 dlss = ["dep:cc"]
+# AMD FSR 3 upscaler and frame generation (precompiled SPIR-V, any GPU).
+fsr3 = []
 
 [build-dependencies]
 cc = { version = "1", optional = true }

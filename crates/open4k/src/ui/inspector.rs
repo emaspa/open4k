@@ -7,8 +7,7 @@ use super::theme::*;
 use super::widgets::*;
 use crate::app::{App, SourceChoice, Tab, ToastKind};
 use crate::config::{
-    ColorSettings, Container, FrameGen, Matrix, MotionQuality, OutputSize, Override, RecordSource, Transfer, Upscaler,
-};
+    ColorSettings, Container, FrameGen, Matrix, MotionQuality, OutputSize, Override, RecordSource, Transfer, Upscaler, FrameGenEngine};
 use crate::control::Setting;
 use crate::media::devices::CardKind;
 
@@ -20,6 +19,22 @@ fn combo<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, value: &mut T, option
             if ui.selectable_value(value, *v, *l).changed() {
                 changed = true;
             }
+        }
+    });
+    changed
+}
+
+/// A combo box whose unavailable entries are shown greyed out.
+fn combo_avail<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, value: &mut T, options: &[(T, &str, bool)]) -> bool {
+    let current = options.iter().find(|(v, _, _)| v == value).map(|(_, l, _)| *l).unwrap_or("—");
+    let mut changed = false;
+    egui::ComboBox::from_id_salt(id).width(ui.available_width().min(230.0)).selected_text(current).show_ui(ui, |ui| {
+        for (v, l, ok) in options {
+            ui.add_enabled_ui(*ok, |ui| {
+                if ui.selectable_value(value, *v, *l).changed() {
+                    changed = true;
+                }
+            });
         }
     });
     changed
@@ -309,12 +324,19 @@ impl App {
 
     fn enhance_tab(&mut self, ui: &mut egui::Ui) {
         let gpu = format!("{} · {}", self.gpu_name, self.gpu_backend);
+        let ngx = crate::gpu::ngx::info();
+        let fsr3_ok = crate::gpu::fsr3_available();
         let e = &mut self.cfg.enhance;
+        let up_ok = |u: Upscaler| match u {
+            Upscaler::Dlss => ngx.dlss,
+            Upscaler::Fsr3 => fsr3_ok,
+            _ => true,
+        };
         section(ui, "Upscaling");
         card(ui, |ui| {
             row(ui, "Upscaler", |ui| {
-                let opts: Vec<(Upscaler, &str)> = Upscaler::ALL.iter().map(|u| (*u, u.label())).collect();
-                combo(ui, "upscaler", &mut e.upscaler, &opts)
+                let opts: Vec<(Upscaler, &str, bool)> = Upscaler::ALL.iter().map(|u| (*u, u.label(), up_ok(*u))).collect();
+                combo_avail(ui, "upscaler", &mut e.upscaler, &opts)
             });
             row(ui, "Output", |ui| {
                 let opts: Vec<(OutputSize, &str)> = OutputSize::ALL.iter().map(|u| (*u, u.label())).collect();
@@ -324,6 +346,8 @@ impl App {
             hint(
                 ui,
                 match e.upscaler {
+                    Upscaler::Dlss => "NVIDIA's temporal upscaler, fed with Open4K's motion vectors. Captured video has no depth or camera jitter, so it gains detail from motion but can ghost around overlays. Only active when the output is larger than the source.",
+                    Upscaler::Fsr3 => "AMD's temporal upscaler (FidelityFX SDK), on any GPU. Same inputs and caveats as DLSS.",
                     Upscaler::Fsr1 => "Edge-adaptive spatial upscaler. Best for games and sharp content. Falls back to Lanczos when downscaling.",
                     Upscaler::Lanczos => "High-quality windowed-sinc resampler with anti-ringing.",
                     Upscaler::Bicubic => "Smooth Catmull-Rom interpolation.",
@@ -334,10 +358,31 @@ impl App {
         });
 
         section(ui, "Frame generation");
+        let engine_ok = |g: FrameGenEngine| match g {
+            FrameGenEngine::Dlss => ngx.dlssg,
+            FrameGenEngine::Fsr3 => fsr3_ok,
+            FrameGenEngine::Builtin => true,
+        };
+        let max_mult = match e.framegen_engine {
+            FrameGenEngine::Builtin => 6,
+            FrameGenEngine::Dlss => ngx.mfg_max.max(1) + 1,
+            FrameGenEngine::Fsr3 => 2,
+        };
+        if e.framegen.multiplier().is_some_and(|m| m > max_mult) {
+            e.framegen = FrameGen::X2;
+        }
         card(ui, |ui| {
+            row(ui, "Engine", |ui| {
+                let opts: Vec<(FrameGenEngine, &str, bool)> =
+                    FrameGenEngine::ALL.iter().map(|g| (*g, g.label(), engine_ok(*g))).collect();
+                combo_avail(ui, "fg-engine", &mut e.framegen_engine, &opts)
+            });
             row(ui, "Mode", |ui| {
-                let opts: Vec<(FrameGen, &str)> = FrameGen::ALL.iter().map(|u| (*u, u.label())).collect();
-                combo(ui, "fg", &mut e.framegen, &opts)
+                let opts: Vec<(FrameGen, &str, bool)> = FrameGen::ALL
+                    .iter()
+                    .map(|f| (*f, f.label(), f.multiplier().is_none_or(|m| m <= max_mult)))
+                    .collect();
+                combo_avail(ui, "fg", &mut e.framegen, &opts)
             });
             row(ui, "Motion quality", |ui| {
                 let opts: Vec<(MotionQuality, &str)> = MotionQuality::ALL.iter().map(|u| (*u, u.label())).collect();
@@ -346,18 +391,40 @@ impl App {
             toggle_row(ui, "Show motion vectors", "Debug view of the estimated motion field", &mut e.show_motion);
             hint(
                 ui,
-                "Motion-compensated interpolation (hierarchical block matching, bilateral motion at the in-between time, occlusion handling). Adds one source frame of latency. \"Adaptive\" fills every display refresh; fixed modes are used for enhanced recordings.",
+                match e.framegen_engine {
+                    FrameGenEngine::Builtin => "Motion-compensated interpolation (hierarchical block matching, bilateral motion at the in-between time, occlusion handling). Works at any phase, so \"Adaptive\" fills every display refresh. Adds one source frame of latency.",
+                    FrameGenEngine::Dlss => "NVIDIA DLSS Frame Generation on the upscaled frames, using Open4K's motion vectors and a flat depth plane. Fixed multipliers (multi-frame needs an RTX 50); \"Adaptive\" picks the one nearest your display rate. Adds one source frame of latency.",
+                    FrameGenEngine::Fsr3 => "AMD FSR 3 frame interpolation on the upscaled frames, with Open4K's motion vectors plus FSR's own optical flow. 2× only. Adds one source frame of latency.",
+                },
             );
         });
 
         section(ui, "Backend");
         card(ui, |ui| {
             kv(ui, "GPU", gpu);
-            kv(ui, "Pipeline", "Built-in compute shaders (any Vulkan GPU)");
-            hint(
+            kv(ui, "Open4K shaders", "Any Vulkan GPU");
+            kv(
                 ui,
-                "Vendor paths on Linux: NVIDIA's hardware optical flow (VK_NV_optical_flow) and ML models (RIFE via TensorRT / MIGraphX) are planned as optional backends. DLSS/FSR 3 frame generation need game motion vectors and cannot be used on captured video; RTX Video Super Resolution is Windows-only.",
+                "NVIDIA DLSS",
+                match (&ngx.error, ngx.dlss, ngx.dlssg) {
+                    (Some(_), _, _) => "Unavailable".to_string(),
+                    (None, true, true) => format!("Upscaling · frame generation up to {}×", ngx.mfg_max + 1),
+                    (None, true, false) => "Upscaling".to_string(),
+                    (None, false, true) => "Frame generation".to_string(),
+                    (None, false, false) => "Unavailable".to_string(),
+                },
             );
+            kv(ui, "AMD FSR 3", if fsr3_ok { "Upscaling · frame generation 2×" } else { "Unavailable" });
+            if let Some(err) = &ngx.error {
+                hint(ui, &format!("DLSS: {err}"));
+            }
+            let st = &self.processor.stats;
+            if !st.upscaler_note.is_empty() {
+                hint(ui, &st.upscaler_note);
+            }
+            if !st.framegen_note.is_empty() {
+                hint(ui, &st.framegen_note);
+            }
         });
     }
 

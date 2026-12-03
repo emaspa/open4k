@@ -31,13 +31,13 @@ pub enum Setting {
 impl Setting {
     pub fn describe(&self) -> String {
         match self {
-            Self::Hdr(v) => format!("HDR tone mapping → {v}"),
-            Self::Range(v) => format!("HDMI colour range → {v}"),
-            Self::EdidSource(v) => format!("EDID source → {v}"),
-            Self::AudioInput(v) => format!("Audio input → {v}"),
-            Self::Scaler(v) => format!("Video scaler → {v}"),
-            Self::UsbSpeed(v) => format!("USB speed → {v}"),
-            Self::Hpd(on) => format!("HDMI hot-plug → {}", if *on { "asserted" } else { "released" }),
+            Self::Hdr(v) => format!("HDR tone mapping: {v}"),
+            Self::Range(v) => format!("HDMI colour range: {v}"),
+            Self::EdidSource(v) => format!("EDID source: {v}"),
+            Self::AudioInput(v) => format!("Audio input: {v}"),
+            Self::Scaler(v) => format!("Video scaler: {v}"),
+            Self::UsbSpeed(v) => format!("USB speed: {v}"),
+            Self::Hpd(on) => format!("HDMI hot-plug: {}", if *on { "asserted" } else { "released" }),
         }
     }
 

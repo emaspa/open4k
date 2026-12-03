@@ -30,7 +30,14 @@ fn main() {
         println!("cargo:warning=DLSS SDK not found, building without DLSS (set OPEN4K_DLSS_SDK)");
         return;
     };
-    let sdk = sdk.canonicalize().unwrap();
+    build_shim(&sdk.canonicalize().unwrap());
+}
+
+#[cfg(not(feature = "dlss"))]
+fn build_shim(_sdk: &Path) {}
+
+#[cfg(feature = "dlss")]
+fn build_shim(sdk: &Path) {
     cc::Build::new()
         .cpp(true)
         .file("src/gpu/ngx/shim.cpp")

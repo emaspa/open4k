@@ -10,7 +10,7 @@ use gstreamer as gst;
 use gst::prelude::*;
 use gstreamer_video::prelude::*;
 
-use crate::config::{Config, FrameGen, OutputSize, RecordSource};
+use crate::config::{Config, FrameGen, FrameGenEngine, OutputSize, RecordSource};
 use crate::control::{Command, Controller, Event, Setting};
 use crate::gpu::readback::Readback;
 use crate::gpu::{FrameMeta, Processor, Tex};
@@ -132,6 +132,9 @@ pub struct App {
     pub output_rate: RateMeter,
     last_presented: Option<(u64, u32)>,
     source_interval: f64,
+    /// Seconds between display refreshes (egui's stable frame time).
+    pub display_interval: f64,
+    shown_messages: std::collections::HashSet<String>,
     last_arrival: Option<Instant>,
     pub tab: Tab,
     pub fullscreen: bool,
@@ -155,7 +158,8 @@ impl App {
             && !cli.record_enhanced
             && cli.upscaler.is_none()
             && cli.output.is_none()
-            && cli.framegen.is_none();
+            && cli.framegen.is_none()
+            && cli.fg_engine.is_none();
         crate::ui::theme::apply(&cc.egui_ctx);
         let rs = cc.wgpu_render_state.clone().expect("open4k requires the wgpu renderer");
         let info = rs.adapter.get_info();
@@ -206,6 +210,8 @@ impl App {
             output_rate: RateMeter::default(),
             last_presented: None,
             source_interval: 1.0 / 60.0,
+            display_interval: 1.0 / 60.0,
+            shown_messages: Default::default(),
             last_arrival: None,
             tab: Tab::Enhance,
             fullscreen: false,
@@ -235,6 +241,9 @@ impl App {
         }
         if let Some(fg) = cli.framegen {
             app.cfg.enhance.framegen = fg;
+        }
+        if let Some(e) = cli.fg_engine {
+            app.cfg.enhance.framegen_engine = e;
         }
         // Initial source: CLI, then the last used device, then the first Elgato.
         let initial = match cli.source.as_deref() {
@@ -688,15 +697,15 @@ impl App {
 
     /// Feed enhanced-recording frames for the newest source frame pair.
     fn record_enhanced(&mut self) {
-        let Some(rec) = self.recorder.clone() else { return };
-        let Some(er) = &mut self.enhanced_rec else { return };
-        let (Some(newest), older) = (self.processor.newest_meta(), self.processor.older_meta()) else { return };
-        let n = match self.cfg.enhance.framegen.multiplier() {
+        let n = match self.fg_multiplier() {
             Some(n) => n,
             // Adaptive has no fixed rate; record at 2× for files.
             None if self.cfg.enhance.framegen == FrameGen::Adaptive => 2,
             None => 1,
         };
+        let Some(rec) = self.recorder.clone() else { return };
+        let Some(er) = &mut self.enhanced_rec else { return };
+        let (Some(newest), older) = (self.processor.newest_meta(), self.processor.older_meta()) else { return };
         let enhance = self.cfg.enhance.clone();
         let device = self.processor.device().clone();
         for k in 0..n {
@@ -825,6 +834,9 @@ impl App {
             }
 
         // Frames.
+        if let Some(n) = self.fg_multiplier() {
+            self.processor.set_vendor_frames(n.saturating_sub(1));
+        }
         let frames: Vec<_> = self.session.as_ref().map(|s| s.frames.try_iter().collect()).unwrap_or_default();
         for f in frames {
             let Some(data) = f.as_frame_data() else {
@@ -846,6 +858,11 @@ impl App {
             }
         }
         self.collect_enhanced();
+        for msg in self.processor.take_messages() {
+            if self.shown_messages.insert(msg.clone()) {
+                self.toast(ToastKind::Warning, msg);
+            }
+        }
 
         // Live HDMI signal info on a 4K X (needs a uvcvideo with variable-length XU support).
         if self.session_kind == CardKind::Elgato4KX
@@ -893,10 +910,30 @@ impl App {
         let dt = self.source_interval.max(1.0 / 240.0);
         // Display lags one source frame: phase 0 = older frame, 1 = newest.
         let mut t = (newest.arrival.elapsed().as_secs_f64() / dt).clamp(0.0, 1.0) as f32;
-        if let Some(n) = self.cfg.enhance.framegen.multiplier() {
+        if let Some(n) = self.fg_multiplier() {
             t = (t * n as f32).floor() / n as f32;
         }
         Some(t)
+    }
+
+    /// Fixed frame-rate multiplier in effect, or None for continuous
+    /// (built-in adaptive) or off. Vendor engines always run at a fixed
+    /// multiplier; "Adaptive" picks the one nearest the display rate.
+    fn fg_multiplier(&self) -> Option<u32> {
+        let e = &self.cfg.enhance;
+        if !e.framegen.enabled() {
+            return None;
+        }
+        let max = match e.framegen_engine {
+            FrameGenEngine::Builtin => return e.framegen.multiplier(),
+            FrameGenEngine::Dlss => crate::gpu::ngx::info().mfg_max.max(1) + 1,
+            FrameGenEngine::Fsr3 => 2,
+        };
+        let n = match e.framegen.multiplier() {
+            Some(n) => n,
+            None => (self.source_interval / self.display_interval.max(1.0 / 500.0)).round() as u32,
+        };
+        Some(n.clamp(2, max))
     }
 
     /// Render the processed frame for a preview area of `size` physical pixels.
