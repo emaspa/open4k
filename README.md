@@ -24,11 +24,12 @@ custom EDID upload (4K X), USB speed (4K X), and audio input and hardware scaler
 - Colour handling on the GPU. Input can be NV12, YUY2, UYVY, I420, P010, RGBA
   or BGRA, with BT.601/709/2020 matrices, limited or full range, and PQ/HLG to
   SDR tone mapping. Brightness, contrast, saturation and gamma sliders.
-- Upscaling with AMD FSR 1 (EASU + RCAS sharpening), Lanczos-3 with
-  anti-ringing, bicubic, bilinear or nearest. Output can follow the window,
-  stay at source size, or be fixed at 1080p, 1440p or 2160p.
-- Frame generation that works on captured video (details below), in adaptive
-  mode (fill every display refresh) or fixed 2×, 3× and 4×.
+- Upscaling with NVIDIA DLSS, AMD FSR 1 (EASU + RCAS sharpening), Lanczos-3
+  with anti-ringing, bicubic, bilinear or nearest. Output can follow the
+  window, stay at source size, or be fixed at 1080p, 1440p or 2160p.
+- Frame generation on captured video, with Open4K's own interpolation (any
+  Vulkan GPU, adaptive or fixed 2× to 6×) or NVIDIA DLSS Frame Generation
+  (2×, or up to 6× with multi-frame generation on an RTX 50). Details below.
 - Recording to MKV or fragmented MP4. Encoders are detected at startup: NVENC
   (HEVC, H.264, AV1), VA-API, x264, x265 and SVT-AV1. Audio is Opus or AAC.
   You can record the original signal, which goes into the encoder without
@@ -42,11 +43,9 @@ custom EDID upload (4K X), USB speed (4K X), and audio input and hardware scaler
 
 ## Frame generation
 
-DLSS frame generation and FSR 3 frame generation need motion vectors and depth
-from the game engine. A capture card only delivers finished frames, so neither
-applies here. RTX Video Super Resolution only exists on Windows, and AMD's AMF
-frame rate conversion is DirectX-only. Open4K therefore estimates motion
-itself, in WGSL compute shaders that run on any Vulkan GPU:
+A capture card delivers finished frames, with no motion vectors and no depth.
+Open4K estimates motion itself, in WGSL compute shaders that run on any Vulkan
+GPU:
 
 1. Build a luma pyramid at the chosen motion quality (640, 960 or 1440 px wide).
 2. Hierarchical block matching, forward and backward, with quarter-pel
@@ -65,15 +64,32 @@ test moves an object across a textured background and checks that the
 generated frame at *t* = 0.5 places it within 3 px of the true midpoint
 (measured: 2.2 px).
 
-Planned vendor-specific backends:
-- `VK_NV_optical_flow` on NVIDIA. It's the hardware optical flow engine,
-  exposed through Vulkan, with no licence strings attached.
-- RIFE through ONNX Runtime (TensorRT on NVIDIA, MIGraphX on AMD) for higher
-  quality at a higher GPU cost.
-- NVIDIA Image Scaling as another spatial upscaler.
+### DLSS
 
-lsfg-vk was ruled out because its CC BY-NC-ND licence doesn't allow including
-it here.
+The same motion field also feeds NVIDIA's models. A shader turns the block
+field into one vector per source pixel (choosing between the smooth vector and
+the neighbouring block vectors by patch matching, so object edges stay
+sharp). Depth is a flat plane and the camera matrices are identity, because a
+video has neither. With that:
+
+- **DLSS Super Resolution** runs once per captured frame, at the quality mode
+  that matches the source-to-output ratio. There is no camera jitter in
+  captured video, so DLSS gains detail only from the content's own sub-pixel
+  motion. On test content it matches or beats Lanczos but doesn't always beat
+  FSR 1, so try both on your source.
+- **DLSS Frame Generation** produces 1 to 5 frames between each pair of
+  captured frames (multi-frame needs an RTX 50), on top of whichever upscaler
+  is selected. "Adaptive" picks the multiplier nearest the display rate.
+
+Measured on an RTX 5090 (driver 595.99): the exported motion vectors are off by
+0.11 px rms on a sub-pixel pan, DLSS-G at 2× places a moving object 2.5 px
+from the true midpoint, and 4× spaces its three frames within 5 px of linear
+on a 43 px move.
+
+Still planned: `VK_NV_optical_flow` as a motion source on NVIDIA, RIFE through
+ONNX Runtime, and NVIDIA Image Scaling. lsfg-vk was ruled out because its
+CC BY-NC-ND licence doesn't allow including it here. RTX Video Super Resolution
+only exists on Windows.
 
 ## Building
 
@@ -89,12 +105,27 @@ cargo build --release -p open4k
 ./target/release/open4k
 ```
 
+DLSS needs NVIDIA's DLSS SDK at build time, which isn't in this repository
+(its licence doesn't allow mixing it into GPL source). Clone
+https://github.com/NVIDIA/DLSS next to the workspace as `../third_party/DLSS`,
+or point `OPEN4K_DLSS_SDK` at it. The build finds it, compiles a small C++
+shim, and loads the DLSS libraries from the SDK at run time (or from
+`OPEN4K_DLSS_LIBS`, the executable's directory, `../lib/open4k`, or
+`~/.local/share/open4k/ngx`). Without the SDK, or with
+`--no-default-features`, Open4K builds without DLSS and the options are greyed
+out. `OPEN4K_NGX_LOG=1` prints NGX's own log.
+
+Don't distribute binaries built with DLSS: they link NVIDIA's proprietary NGX
+library into GPL code. Building it for your own use is fine.
+
 Device controls need access to the card's USB and HID nodes. Run
 `open4k --install-udev` once, or click "Install udev rule" on the Device tab.
 It installs `packaging/60-open4k-elgato.rules` through pkexec.
 
-Useful flags: `--source /dev/videoN|file|test`, `--framegen off|adaptive|2x|3x|4x`,
-`--upscaler`, `--output`, `--list` (devices and encoders). For automated
+Useful flags: `--source /dev/videoN|file|test`,
+`--framegen off|adaptive|2x|3x|4x|6x`, `--fg-engine builtin|dlss|fsr3`,
+`--upscaler dlss|fsr3|fsr|lanczos|bicubic|bilinear|nearest`, `--output`,
+`--list` (devices and encoders). For automated
 checks, `--screenshot out.png --delay 3` saves the window and quits, and
 `--record SECS [--record-enhanced]` records once video arrives and quits.
 Flags apply to that run only and are not saved to the config file.
