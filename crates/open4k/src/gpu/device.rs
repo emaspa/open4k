@@ -46,7 +46,12 @@ impl GpuCaps {
 }
 
 pub fn limits() -> wgpu::Limits {
-    wgpu::Limits { max_texture_dimension_2d: 8192, ..wgpu::Limits::default() }
+    wgpu::Limits {
+        max_texture_dimension_2d: 8192,
+        // FSR 3 frame interpolation binds a 12-level pyramid plus its inputs.
+        max_storage_textures_per_shader_stage: 16,
+        ..wgpu::Limits::default()
+    }
 }
 
 fn leak(s: &CStr) -> &'static CStr {

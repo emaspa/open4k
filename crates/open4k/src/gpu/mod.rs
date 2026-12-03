@@ -8,6 +8,7 @@
 //!   [`interp` at phase t] → `easu` | `resample` → `rcas` → final (rgba8)
 
 pub mod device;
+pub mod fsr3;
 pub mod ngx;
 pub mod readback;
 mod temporal;
@@ -347,7 +348,14 @@ pub fn fsr3_available() -> bool {
 
 /// Device features the processor can take advantage of.
 pub fn wanted_features(adapter: &wgpu::Adapter) -> wgpu::Features {
-    adapter.features() & (wgpu::Features::TEXTURE_FORMAT_16BIT_NORM | wgpu::Features::TIMESTAMP_QUERY)
+    // TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES: FSR 3 uses R8/R16F/RG16F/
+    // RG16Sint/R8Uint storage images, which core wgpu doesn't allow.
+    adapter.features()
+        & (wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
+            | wgpu::Features::TIMESTAMP_QUERY
+            | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+            | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
+            | wgpu::Features::FLOAT32_FILTERABLE)
 }
 
 #[derive(Default, Clone, Debug)]

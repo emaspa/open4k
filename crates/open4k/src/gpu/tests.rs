@@ -175,7 +175,7 @@ fn frame_generation_places_object_midway() {
     assert!((cx - 263.5).abs() < 2.0, "newest frame centroid {cx}");
 }
 
-fn f16_to_f32(h: u16) -> f32 {
+pub(crate) fn f16_to_f32(h: u16) -> f32 {
     let s = ((h >> 15) & 1) as u32;
     let e = ((h >> 10) & 0x1f) as i32;
     let m = (h & 0x3ff) as u32;
