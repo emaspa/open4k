@@ -1,0 +1,33 @@
+[package]
+name = "lumacap"
+version = "0.1.0"
+description = "Capture-card viewer and recorder for Linux with GPU upscaling and frame generation"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+elgato4k-linux = { path = "../elgato4k", default-features = false }
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts", "persistence"] }
+egui = "0.38"
+egui-wgpu = "0.38"
+wgpu = "30"
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+gstreamer-video = "0.25"
+gstreamer-audio = "0.25"
+gstreamer-pbutils = "0.25"
+anyhow = "1"
+bytemuck = { version = "1", features = ["derive"] }
+crossbeam-channel = "0.5"
+parking_lot = "0.12"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+directories = "6"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+libc = "0.2"
+pollster = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
