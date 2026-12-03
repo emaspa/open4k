@@ -19,12 +19,12 @@ pub fn reset(busnum: u32, devnum: u32) -> std::io::Result<()> {
     Ok(())
 }
 
-pub const UDEV_RULES: &str = include_str!("../../../packaging/60-lumacap-elgato.rules");
-pub const UDEV_RULES_PATH: &str = "/etc/udev/rules.d/60-lumacap-elgato.rules";
+pub const UDEV_RULES: &str = include_str!("../../../packaging/60-open4k-elgato.rules");
+pub const UDEV_RULES_PATH: &str = "/etc/udev/rules.d/60-open4k-elgato.rules";
 
 /// Install the udev rule via pkexec (graphical sudo prompt).
 pub fn install_udev_rules() -> std::io::Result<()> {
-    let tmp = std::env::temp_dir().join("60-lumacap-elgato.rules");
+    let tmp = std::env::temp_dir().join("60-open4k-elgato.rules");
     std::fs::write(&tmp, UDEV_RULES)?;
     let script = format!(
         "install -m 0644 '{}' '{UDEV_RULES_PATH}' && udevadm control --reload-rules && udevadm trigger --subsystem-match=usb --attr-match=idVendor=0fd9 && udevadm trigger --subsystem-match=hidraw && udevadm trigger --subsystem-match=video4linux",

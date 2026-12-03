@@ -2129,36 +2129,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
-name = "lumacap"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bytemuck",
- "chrono",
- "crossbeam-channel",
- "directories",
- "eframe",
- "egui",
- "egui-wgpu",
- "elgato4k-linux",
- "gstreamer",
- "gstreamer-app",
- "gstreamer-audio",
- "gstreamer-pbutils",
- "gstreamer-video",
- "image",
- "libc",
- "parking_lot",
- "pollster 0.4.0",
- "rfd",
- "serde",
- "toml 0.9.12+spec-1.1.0",
- "tracing",
- "tracing-subscriber",
- "wgpu",
-]
-
-[[package]]
 name = "matchers"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2676,6 +2646,36 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "open4k"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "chrono",
+ "crossbeam-channel",
+ "directories",
+ "eframe",
+ "egui",
+ "egui-wgpu",
+ "elgato4k-linux",
+ "gstreamer",
+ "gstreamer-app",
+ "gstreamer-audio",
+ "gstreamer-pbutils",
+ "gstreamer-video",
+ "image",
+ "libc",
+ "parking_lot",
+ "pollster 0.4.0",
+ "rfd",
+ "serde",
+ "toml 0.9.12+spec-1.1.0",
+ "tracing",
+ "tracing-subscriber",
+ "wgpu",
+]
 
 [[package]]
 name = "option-ext"

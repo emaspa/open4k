@@ -2,7 +2,7 @@
 
 ## AMD FidelityFX Super Resolution 1.0
 
-`crates/lumacap/src/gpu/shaders/easu.wgsl` and `rcas.wgsl` are WGSL ports of
+`crates/open4k/src/gpu/shaders/easu.wgsl` and `rcas.wgsl` are WGSL ports of
 EASU and RCAS from `ffx_fsr1.h` (FSR 1, v1.20210629).
 
 ```
@@ -31,4 +31,4 @@ THE SOFTWARE.
 
 `crates/elgato4k` started as a copy of
 [13bm/elgato4k-linux](https://github.com/13bm/elgato4k-linux) (GPL-3.0),
-including PR #12 by DominikSLK. Lumacap is GPL-3.0-or-later as a result.
+including PR #12 by DominikSLK. Open4K is GPL-3.0-or-later as a result.

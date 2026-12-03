@@ -1,4 +1,4 @@
-//! Lumacap — capture-card viewer and recorder for Linux with GPU upscaling
+//! Open4K — capture-card viewer and recorder for Linux with GPU upscaling
 //! and frame generation.
 
 mod app;
@@ -31,9 +31,9 @@ pub struct Cli {
 }
 
 const HELP: &str = "\
-lumacap — capture-card viewer/recorder with GPU upscaling and frame generation
+open4k — capture-card viewer/recorder with GPU upscaling and frame generation
 
-USAGE: lumacap [OPTIONS]
+USAGE: open4k [OPTIONS]
 
 OPTIONS:
   --source <SRC>        /dev/videoN, a video file, or `test`
@@ -178,7 +178,7 @@ impl eframe::App for Shell {
 
 fn main() -> eframe::Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "lumacap=info,warn".into()))
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "open4k=info,warn".into()))
         .init();
     let cli = match parse_cli() {
         Ok(Some(c)) => c,
@@ -194,7 +194,7 @@ fn main() -> eframe::Result<()> {
     if let egui_wgpu::WgpuSetup::CreateNew(create) = &mut wgpu_options.wgpu_setup {
         create.instance_descriptor.backends = wgpu::Backends::VULKAN;
         create.device_descriptor = Arc::new(|adapter| wgpu::DeviceDescriptor {
-            label: Some("lumacap"),
+            label: Some("open4k"),
             required_features: gpu::wanted_features(adapter),
             required_limits: wgpu::Limits { max_texture_dimension_2d: 8192, ..wgpu::Limits::default() },
             ..Default::default()
@@ -202,13 +202,13 @@ fn main() -> eframe::Result<()> {
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Lumacap")
-            .with_app_id("dev.lumacap.Lumacap")
+            .with_title("Open4K")
+            .with_app_id("io.github.emaspa.open4k")
             .with_inner_size([1440.0, 860.0])
             .with_min_inner_size([900.0, 560.0]),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options,
         ..Default::default()
     };
-    eframe::run_native("Lumacap", options, Box::new(|cc| Ok(Box::new(Shell { app: App::new(cc, cli) }))))
+    eframe::run_native("Open4K", options, Box::new(|cc| Ok(Box::new(Shell { app: App::new(cc, cli) }))))
 }

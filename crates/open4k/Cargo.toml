@@ -1,5 +1,5 @@
 [package]
-name = "lumacap"
+name = "open4k"
 version = "0.1.0"
 description = "Capture-card viewer and recorder for Linux with GPU upscaling and frame generation"
 edition.workspace = true

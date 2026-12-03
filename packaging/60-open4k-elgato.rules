@@ -1,4 +1,4 @@
-# Lumacap / elgato4k-linux: give the logged-in user access to Elgato capture
+# Open4K / elgato4k-linux: give the logged-in user access to Elgato capture
 # cards (vendor 0fd9) for vendor controls (libusb / hidraw), USB reset and
 # V4L2 extension-unit queries. `uaccess` grants access only to the active
 # local session, without world-writable permissions.

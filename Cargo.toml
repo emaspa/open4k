@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/elgato4k", "crates/lumacap"]
+members = ["crates/elgato4k", "crates/open4k"]
 
 [workspace.package]
 edition = "2024"

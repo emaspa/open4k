@@ -157,7 +157,7 @@ impl App {
             && cli.output.is_none()
             && cli.framegen.is_none();
         crate::ui::theme::apply(&cc.egui_ctx);
-        let rs = cc.wgpu_render_state.clone().expect("lumacap requires the wgpu renderer");
+        let rs = cc.wgpu_render_state.clone().expect("open4k requires the wgpu renderer");
         let info = rs.adapter.get_info();
         let processor = Processor::new(rs.device.clone(), rs.queue.clone());
         let repaint_ctx = cc.egui_ctx.clone();
@@ -621,7 +621,7 @@ impl App {
             return;
         };
         let with_audio = self.cfg.record.record_audio && self.audio.is_some();
-        match Recorder::start(&self.cfg.record, &enc, with_audio, "Lumacap") {
+        match Recorder::start(&self.cfg.record, &enc, with_audio, "Open4K") {
             Ok(r) => {
                 self.toast(ToastKind::Info, format!("Recording with {}", enc.label));
                 self.recorder = Some(r);
@@ -746,7 +746,7 @@ impl App {
                 _ => self.screenshot_rb.insert(Readback::new(self.processor.device(), tex.width, tex.height, 1)),
             };
             let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S%.3f");
-            let path = self.cfg.record.directory.join(format!("Lumacap_{stamp}.png"));
+            let path = self.cfg.record.directory.join(format!("Open4K_{stamp}.png"));
             let mut enc = self.processor.device().create_command_encoder(&Default::default());
             rb.enqueue(&mut enc, tex, path);
             self.processor.queue().submit([enc.finish()]);

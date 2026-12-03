@@ -224,7 +224,7 @@ pub struct RecordSettings {
 impl Default for RecordSettings {
     fn default() -> Self {
         let dir = directories::UserDirs::new()
-            .and_then(|d| d.video_dir().map(|p| p.join("Lumacap")))
+            .and_then(|d| d.video_dir().map(|p| p.join("Open4K")))
             .unwrap_or_else(|| PathBuf::from("."));
         Self {
             directory: dir,
@@ -277,7 +277,7 @@ impl Default for Config {
 
 impl Config {
     fn path() -> Option<PathBuf> {
-        directories::ProjectDirs::from("dev", "lumacap", "lumacap").map(|d| d.config_dir().join("config.toml"))
+        directories::ProjectDirs::from("io.github", "emaspa", "open4k").map(|d| d.config_dir().join("config.toml"))
     }
 
     pub fn load() -> Self {

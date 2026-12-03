@@ -41,8 +41,8 @@ sudo rmmod uvcvideo && sudo insmod drivers/media/usb/uvc/uvcvideo.ko
 Then open and close the stream a few times, for example
 `gst-launch-1.0 v4l2src num-buffers=120 ! fakesink` in a loop. Every run should
 get frames without a reset. If that holds, turn off "Reset card before
-restarting a stream" in Lumacap's Device tab.
+restarting a stream" in Open4K's Device tab.
 
-Until a fix like this lands upstream, Lumacap works around the problem by
+Until a fix like this lands upstream, Open4K works around the problem by
 resetting the card (USBDEVFS_RESET) before it reopens a stream that has already
 run. It also resets the card if no frames arrive for 4 seconds.

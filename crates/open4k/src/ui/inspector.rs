@@ -120,7 +120,7 @@ impl App {
                 self.apply_setting(Setting::Hdr(hdr));
                 self.patch_status(|s| s.hdr_tone_mapping = Some(ek::ReadValue::Known(hdr)));
             }
-            hint(ui, "Off passes the HDR10 signal through; Lumacap can then tone-map on the GPU (Picture tab).");
+            hint(ui, "Off passes the HDR10 signal through; Open4K can then tone-map on the GPU (Picture tab).");
 
             let mut range = status.as_ref().and_then(|s| s.hdmi_color_range.as_ref()).and_then(read_value).unwrap_or(ek::EdidRangePolicy::Auto);
             if row(ui, "HDMI colour range", |ui| {

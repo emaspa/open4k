@@ -95,7 +95,7 @@ fn read_final(p: &mut Processor) -> super::readback::Image {
 }
 
 fn dump(img: &super::readback::Image, name: &str) {
-    if let Ok(dir) = std::env::var("LUMACAP_DUMP") {
+    if let Ok(dir) = std::env::var("OPEN4K_DUMP") {
         let path = std::path::Path::new(&dir).join(format!("{name}.png"));
         image::save_buffer(&path, &img.rgba, img.width, img.height, image::ExtendedColorType::Rgba8).unwrap();
     }

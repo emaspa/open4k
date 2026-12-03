@@ -105,7 +105,7 @@ impl Controller {
 fn err(e: impl std::fmt::Display) -> String {
     let s = e.to_string();
     if s.contains("Access denied") || s.contains("Permission denied") {
-        format!("{s} — install the udev rule (see README) or run `lumacap --install-udev`")
+        format!("{s} — install the udev rule (see README) or run `open4k --install-udev`")
     } else {
         s
     }

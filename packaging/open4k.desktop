@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Lumacap
+Name=Open4K
 GenericName=Capture Card Viewer
 Comment=View and record capture cards with GPU upscaling and frame generation
-Exec=lumacap
+Exec=open4k
 Icon=camera-video
 Terminal=false
 Categories=AudioVideo;Video;Recorder;
 Keywords=capture;elgato;hdmi;recording;upscaling;
-StartupWMClass=dev.lumacap.Lumacap
+StartupWMClass=io.github.emaspa.open4k

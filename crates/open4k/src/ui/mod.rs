@@ -73,7 +73,7 @@ impl App {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     icons::icon(ui, Icon::Logo, 18.0, ACCENT);
-                    ui.label(RichText::new("Lumacap").size(16.0).strong());
+                    ui.label(RichText::new("Open4K").size(16.0).strong());
                     ui.add_space(12.0);
                     self.source_picker(ui);
                     self.mode_picker(ui);

@@ -1,4 +1,4 @@
-# Lumacap
+# Open4K
 
 A Linux viewer and recorder for HDMI capture cards, with GPU upscaling and
 frame generation. It started from
@@ -45,7 +45,7 @@ custom EDID upload (4K X), USB speed (4K X), and audio input and hardware scaler
 DLSS frame generation and FSR 3 frame generation need motion vectors and depth
 from the game engine. A capture card only delivers finished frames, so neither
 applies here. RTX Video Super Resolution only exists on Windows, and AMD's AMF
-frame rate conversion is DirectX-only. Lumacap therefore estimates motion
+frame rate conversion is DirectX-only. Open4K therefore estimates motion
 itself, in WGSL compute shaders that run on any Vulkan GPU:
 
 1. Build a luma pyramid at the chosen motion quality (640, 960 or 1440 px wide).
@@ -85,13 +85,13 @@ sudo apt install pkg-config libusb-1.0-0-dev \
   libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
   gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
   gstreamer1.0-libav   # AAC audio for MP4
-cargo build --release -p lumacap
-./target/release/lumacap
+cargo build --release -p open4k
+./target/release/open4k
 ```
 
 Device controls need access to the card's USB and HID nodes. Run
-`lumacap --install-udev` once, or click "Install udev rule" on the Device tab.
-It installs `packaging/60-lumacap-elgato.rules` through pkexec.
+`open4k --install-udev` once, or click "Install udev rule" on the Device tab.
+It installs `packaging/60-open4k-elgato.rules` through pkexec.
 
 Useful flags: `--source /dev/videoN|file|test`, `--framegen off|adaptive|2x|3x|4x`,
 `--upscaler`, `--output`, `--list` (devices and encoders). For automated
@@ -106,17 +106,17 @@ As of 2026-12-03:
 - **PR #12** (4K X EDID upload and live HDMI signal reporting) is merged here.
   Reading the HDMI timing through V4L2 needs a uvcvideo that accepts
   variable-length XU transfers; see `crates/elgato4k/docs/HDMI_SIGNAL.md`.
-  Settings are written through V4L2 first. If the driver rejects that, Lumacap
+  Settings are written through V4L2 first. If the driver rejects that, Open4K
   falls back to libusb, which pauses capture and restarts it afterwards.
 - **Issue #8** (4K X sends no video after a stream is reopened). The USB
   captures in the issue show that Windows sends SET_INTERFACE after the
-  probe/commit handshake and Linux doesn't for bulk devices. Lumacap resets the
+  probe/commit handshake and Linux doesn't for bulk devices. Open4K resets the
   card before reopening a stream, plus a 4-second stall watchdog. A uvcvideo
   quirk patch is in `tools/kernel/` (compiles, untested on hardware).
 - The same captures show that the upstream "custom EDID on/off" payloads are
   EDID reads (command 0x54), not a setting.
 - **Issues #7, #9, #13** (HD60 X, 4K S+, older 4K). These cards work in
-  Lumacap as plain UVC devices. Vendor controls would need USB captures from
+  Open4K as plain UVC devices. Vendor controls would need USB captures from
   each card.
 - **PR #10** (Spanish README) wasn't carried over; the README has been
   rewritten.
@@ -125,7 +125,7 @@ As of 2026-12-03:
 
 ```
 crates/elgato4k   device control library (from upstream, plus V4L2 writes)
-crates/lumacap    the app: gpu/ (shaders, processor), media/ (capture, audio,
+crates/open4k     the app: gpu/ (shaders, processor), media/ (capture, audio,
                   recorder, devices), control.rs, ui/
 packaging/        udev rule, .desktop file
 tools/kernel/     uvcvideo quirk patch for issue #8
