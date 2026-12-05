@@ -86,7 +86,9 @@ impl App {
                         }
                     }
                 }
-                if let Some(s) = &self.device_status {
+                if let Some(s) = &self.device_status
+                    && !s.firmware_version.is_empty()
+                {
                     kv(ui, "Firmware", &s.firmware_version);
                 }
                 match &self.signal {
@@ -259,10 +261,11 @@ impl App {
         });
     }
 
+    /// Record a value just written to the card, so the control keeps showing
+    /// it. Without a prior read there is no status yet; start an empty one
+    /// (unread fields keep showing defaults), or the combo snaps back.
     fn patch_status(&mut self, f: impl FnOnce(&mut ek::DeviceStatus)) {
-        if let Some(s) = &mut self.device_status {
-            f(s);
-        }
+        f(self.device_status.get_or_insert_with(Default::default));
     }
 
     fn picture_tab(&mut self, ui: &mut egui::Ui) {

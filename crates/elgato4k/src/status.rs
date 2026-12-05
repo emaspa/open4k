@@ -70,7 +70,7 @@ impl fmt::Display for UsbSpeedStatus {
 /// **4K X:** Firmware version, USB speed, HDMI color range, and HDR tone
 /// mapping are readable. EDID source, audio input, and video scaler are not
 /// readable.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct DeviceStatus {
     /// Current HDMI receiver timing (4K X); None if unsupported or unreadable.
     pub hdmi_signal: Option<HdmiSignal>,

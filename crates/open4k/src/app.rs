@@ -336,6 +336,12 @@ impl App {
             }
         }
         self.start_capture();
+        // The 4K S answers over HID without touching the stream, so read its
+        // settings up front; the Device tab otherwise shows defaults. (A 4K X
+        // read pauses capture, so that stays on the "Read from card" button.)
+        if self.current_kind() == CardKind::Elgato4KS {
+            self.read_device_status();
+        }
     }
 
     pub fn select_mode(&mut self, mode: VideoMode) {
