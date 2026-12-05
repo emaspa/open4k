@@ -40,7 +40,7 @@ OPTIONS:
   --framegen <MODE>     off | adaptive | 2x | 3x | 4x | 6x
   --fg-engine <E>       builtin | dlss | fsr3
   --tab <TAB>           device | picture | enhance | audio | record
-  --upscaler <U>        dlss | fsr3 | fsr | lanczos | bicubic | bilinear | nearest
+  --upscaler <U>        off | dlss | fsr3 | fsr | lanczos | bicubic | bilinear | nearest
   --output <SIZE>       window | source | 1080p | 1440p | 2160p
   --record <SECS>       record for SECS once video arrives, then quit
   --record-enhanced     record the enhanced output instead of the original
