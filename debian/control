@@ -1,0 +1,43 @@
+Source: open4k
+Section: video
+Priority: optional
+Maintainer: Emanuele Sparvoli <sparvoli@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+ cargo-1.97, rustc-1.97,
+ pkg-config,
+ libgstreamer1.0-dev, libgstreamer-plugins-base1.0-dev,
+ libusb-1.0-0-dev, libudev-dev
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/emaspa/open4k
+Vcs-Git: https://github.com/emaspa/open4k.git
+Vcs-Browser: https://github.com/emaspa/open4k
+
+Package: open4k
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends},
+ libvulkan1,
+ libxkbcommon0,
+ libwayland-client0,
+ libwayland-cursor0,
+ libx11-6,
+ libxcursor1,
+ libxi6,
+ libxrandr2,
+ gstreamer1.0-plugins-base,
+ gstreamer1.0-plugins-good,
+ gstreamer1.0-pulseaudio
+Recommends: gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly,
+ gstreamer1.0-libav, gstreamer1.0-pipewire, mesa-vulkan-drivers
+Description: Viewer and recorder for HDMI capture cards with GPU upscaling
+ Open4K shows and records the picture from HDMI capture cards. It
+ upscales on the GPU with AMD FSR or a classic filter, can generate
+ frames between the captured ones with its own interpolation or AMD
+ FSR 3, and records the original signal or the enhanced output with
+ NVENC, VA-API or software encoders. Any UVC capture device works.
+ .
+ On the Elgato 4K X and 4K S it also drives the card's own settings
+ over USB: HDR tone mapping, HDMI colour range, EDID and more.
+ .
+ This package is built without NVIDIA DLSS, whose SDK cannot be
+ distributed with GPL code.

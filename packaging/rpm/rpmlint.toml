@@ -1,0 +1,9 @@
+# rpmlint configuration for the release workflow. Every filter here is a
+# finding that was looked at and judged not to be a defect; anything else
+# rpmlint reports as an error fails the build.
+Filters = [
+    # Words rpmlint's dictionary does not know; both are correct.
+    "spelling-error .*(upscaling|upscales)",
+    # The README covers the command-line flags, and so does open4k --help.
+    "no-manual-page-for-binary",
+]

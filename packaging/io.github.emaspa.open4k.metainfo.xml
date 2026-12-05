@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.emaspa.open4k</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later AND MIT</project_license>
+  <name>Open4K</name>
+  <summary>View and record HDMI capture cards with GPU upscaling</summary>
+  <description>
+    <p>Open4K is a viewer and recorder for HDMI capture cards. It upscales the picture on the GPU with FSR or a classic filter, can generate frames between the captured ones, and records the original signal or the enhanced output. Any UVC capture device works.</p>
+    <p>On the Elgato 4K X and 4K S it also drives the card's own settings over USB, such as HDR tone mapping, HDMI colour range and EDID.</p>
+  </description>
+  <launchable type="desktop-id">io.github.emaspa.open4k.desktop</launchable>
+  <url type="homepage">https://github.com/emaspa/open4k</url>
+  <url type="bugtracker">https://github.com/emaspa/open4k/issues</url>
+  <developer id="io.github.emaspa"><name>Emanuele Sparvoli</name></developer>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/emaspa/open4k/v0.1.0/docs/screenshot.png</image>
+    </screenshot>
+  </screenshots>
+  <provides>
+    <modalias>usb:v0FD9p009B*</modalias>
+    <modalias>usb:v0FD9p009C*</modalias>
+    <modalias>usb:v0FD9p009D*</modalias>
+    <modalias>usb:v0FD9p00AE*</modalias>
+    <modalias>usb:v0FD9p00AF*</modalias>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <supports><control>pointing</control><control>keyboard</control></supports>
+  <releases>
+    <release version="0.1.0" date="2026-12-05"/>
+  </releases>
+</component>

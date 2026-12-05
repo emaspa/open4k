@@ -24,3 +24,7 @@ target
 
 # Claude Code worktrees and local settings
 /.claude/
+
+# Release outputs (packaging/ppa, Flatpak bundles) and nix build links
+/dist/
+/result

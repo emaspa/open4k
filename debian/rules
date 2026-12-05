@@ -1,0 +1,51 @@
+#!/usr/bin/make -f
+# Open4K is one Rust binary. Ubuntu's versioned toolchain is used, since
+# egui needs a newer Rust than the default cargo. The PPA source package
+# carries its crates in vendor/ (Launchpad builds have no network); a
+# checkout without vendor/ fetches them from crates.io. DLSS is left out:
+# its SDK cannot be distributed with GPL code.
+
+export PATH := /usr/lib/rust-1.97/bin:$(PATH)
+export CARGO_HOME := $(CURDIR)/debian/cargo-home
+
+CARGO_FLAGS = --release --locked --no-default-features
+ifneq ($(wildcard vendor),)
+CARGO_FLAGS += --offline \
+  --config 'source.crates-io.replace-with="vendored"' \
+  --config 'source.vendored.directory="vendor"'
+endif
+
+%:
+	dh $@
+
+override_dh_auto_clean:
+	cargo clean 2>/dev/null || true
+	$(RM) -r debian/cargo-home
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	cargo build -p open4k $(CARGO_FLAGS)
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cargo test -p open4k $(CARGO_FLAGS)
+endif
+
+override_dh_auto_install:
+	install -Dm755 target/release/open4k debian/open4k/usr/bin/open4k
+	install -Dm644 packaging/io.github.emaspa.open4k.desktop \
+	  debian/open4k/usr/share/applications/io.github.emaspa.open4k.desktop
+	install -Dm644 packaging/io.github.emaspa.open4k.metainfo.xml \
+	  debian/open4k/usr/share/metainfo/io.github.emaspa.open4k.metainfo.xml
+	install -Dm644 packaging/60-open4k-elgato.rules \
+	  debian/open4k/usr/lib/udev/rules.d/60-open4k-elgato.rules
+	for size in 16 32 48 64 128 256; do \
+	  install -Dm644 packaging/icons/open4k-$$size.png \
+	    debian/open4k/usr/share/icons/hicolor/$${size}x$${size}/apps/open4k.png; \
+	done
+	install -Dm644 packaging/icons/open4k.svg \
+	  debian/open4k/usr/share/icons/hicolor/scalable/apps/open4k.svg
+
+# dwz gains little on a Rust binary and can run out of memory on one.
+override_dh_dwz:

@@ -1,0 +1,59 @@
+{
+  "app-id": "io.github.emaspa.open4k",
+  "runtime": "org.freedesktop.Platform",
+  "runtime-version": "25.08",
+  "sdk": "org.freedesktop.Sdk",
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Extension.rust-stable"
+  ],
+  "command": "open4k",
+  "separate-locales": false,
+  "build-options": {
+    "append-path": "/usr/lib/sdk/rust-stable/bin",
+    "env": {
+      "CARGO_HOME": "/run/build/open4k/cargo"
+    }
+  },
+  "finish-args": [
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--socket=pulseaudio",
+    "--device=all",
+    "--filesystem=/run/udev:ro",
+    "--filesystem=xdg-videos",
+    "--filesystem=xdg-pictures"
+  ],
+  "cleanup": [
+    "/include",
+    "/lib/pkgconfig",
+    "/share/pkgconfig",
+    "*.a",
+    "*.la"
+  ],
+  "modules": [
+    {
+      "name": "open4k",
+      "buildsystem": "simple",
+      "build-commands": [
+        "sh packaging/flatpak/build.sh"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "../..",
+          "skip": [
+            ".git",
+            ".flatpak-builder",
+            "flatpak-build",
+            "target",
+            "vendor",
+            "dist",
+            "result"
+          ]
+        },
+        "cargo-sources.json"
+      ]
+    }
+  ]
+}
