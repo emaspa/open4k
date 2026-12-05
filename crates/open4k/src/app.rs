@@ -424,7 +424,27 @@ impl App {
         self.audio = None;
         let source = match (&self.choice, &self.audio_choice) {
             (_, Some(id)) => match self.audio_devices.iter().find(|a| &a.id == id) {
-                Some(dev) => dev.device.create_element(None).ok().map(|e| (e, dev.name.clone())),
+                Some(dev) => {
+                    let mut last_err = None;
+                    for el in dev.source_elements() {
+                        let factory = el.factory().map(|f| f.name().to_string()).unwrap_or_default();
+                        match AudioMonitor::start(el, dev.name.clone(), self.cfg.monitor_volume as f64, self.cfg.monitor_muted) {
+                            Ok(a) => {
+                                tracing::info!("audio: {} via {factory}", dev.name);
+                                self.audio = Some(a);
+                                return;
+                            }
+                            Err(e) => {
+                                tracing::info!("audio: {factory} failed for {}: {e:#}", dev.name);
+                                last_err = Some(e);
+                            }
+                        }
+                    }
+                    if let Some(e) = last_err {
+                        self.toast(ToastKind::Warning, format!("Audio unavailable: {e:#}"));
+                    }
+                    return;
+                }
                 None => None,
             },
             (SourceChoice::TestPattern, None) => gst::ElementFactory::make("audiotestsrc")

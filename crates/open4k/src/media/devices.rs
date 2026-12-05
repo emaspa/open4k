@@ -145,6 +145,28 @@ pub struct AudioDevice {
     pub device: gst::Device,
 }
 
+impl AudioDevice {
+    /// Source elements to try, best first. GStreamer's PipeWire provider
+    /// hides the PulseAudio one, so every device comes as pipewiresrc, which
+    /// loses most of the audio once a queue sits downstream (the monitor's
+    /// tee branches): 60-97% silence measured on a 4K S, where pulsesrc on
+    /// the same node (through pipewire-pulse) is clean. Prefer pulsesrc and
+    /// keep the device's own element as the fallback.
+    pub fn source_elements(&self) -> Vec<gst::Element> {
+        let mut out = Vec::new();
+        let node = self.device.properties().and_then(|p| p.get::<String>("node.name").ok());
+        if let Some(node) = node
+            && let Ok(e) = gst::ElementFactory::make("pulsesrc").property("device", &node).build()
+        {
+            out.push(e);
+        }
+        if let Ok(e) = self.device.create_element(None) {
+            out.push(e);
+        }
+        out
+    }
+}
+
 fn read_hex(p: &Path) -> Option<u16> {
     u16::from_str_radix(fs::read_to_string(p).ok()?.trim(), 16).ok()
 }
