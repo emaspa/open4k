@@ -88,15 +88,27 @@ gh attestation verify open4k_<version>_amd64.deb --repo emaspa/open4k \
 
 For the `.rpm`, name `release-rpm.yml`.
 
-The packages are built without DLSS, because NVIDIA's SDK can't be
-distributed with GPL code. FSR, the other upscalers and frame generation
-are all there. For DLSS, build from source with the SDK (below).
+The PPA, COPR, `.deb`, `.rpm` and Flatpak are built without DLSS,
+because a binary built with NVIDIA's SDK can't be distributed with GPL
+code. FSR, the other upscalers and Open4K's own frame generation are all
+there. On an NVIDIA RTX card, the `open4k-dlss` AUR package, the NixOS
+`dlss` option or a source build give you DLSS upscaling and DLSS Frame
+Generation. All three build on your machine, which the licences allow.
 
 **Arch Linux and CachyOS**, from the
 [AUR](https://aur.archlinux.org/packages/open4k):
 
 ```sh
 yay -S open4k        # or: paru -S open4k
+```
+
+With an NVIDIA RTX card, install
+[open4k-dlss](https://aur.archlinux.org/packages/open4k-dlss) instead. It
+downloads the DLSS SDK's headers and runtime libraries (about 110 MB) from
+NVIDIA's GitHub and builds Open4K with DLSS:
+
+```sh
+yay -S open4k-dlss
 ```
 
 **Ubuntu** 24.04 and 26.04, from the
@@ -129,7 +141,11 @@ open4k.nixosModules.default
 ```
 
 The module installs the app and its udev rule. NVENC and VA-API recording
-need the GPU drivers enabled in your NixOS configuration.
+need the GPU drivers enabled in your NixOS configuration. On an NVIDIA RTX
+card, add `programs.open4k.dlss = true;` to build it with DLSS. That
+accepts NVIDIA's unfree SDK licence for this package only. The build
+happens on your machine, so keep it out of public binary caches.
+`nix run github:emaspa/open4k#open4k-dlss` runs that build directly.
 
 **Flatpak**: download `open4k-<version>-x86_64.flatpak` from the
 [latest release](https://github.com/emaspa/open4k/releases/latest), then:
