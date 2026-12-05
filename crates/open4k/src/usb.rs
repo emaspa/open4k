@@ -38,6 +38,9 @@ pub fn install_udev_rules() -> std::io::Result<()> {
     }
 }
 
+/// The rule installed by the app, or by a distribution package.
 pub fn udev_rules_installed() -> bool {
-    std::path::Path::new(UDEV_RULES_PATH).exists()
+    [UDEV_RULES_PATH, "/usr/lib/udev/rules.d/60-open4k-elgato.rules"]
+        .iter()
+        .any(|p| std::path::Path::new(p).exists())
 }
