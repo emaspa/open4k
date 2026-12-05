@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Versions agree everywhere
+        run: tools/check-version.sh
+
+  # Rust 1.95 comes from rust-toolchain.toml through the runner's rustup.
+  # DLSS is left out: its SDK is not in the repository.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build dependencies
+        run: |
+          tools/ci-install-packages.sh \
+            pkg-config libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libusb-1.0-0-dev libudev-dev
+      - name: Build
+        run: cargo build --workspace --locked --no-default-features
+      - name: Clippy
+        run: cargo clippy --workspace --locked --no-default-features -- -D clippy::correctness
+      - name: Test
+        run: cargo test --workspace --locked --no-default-features
+
+  ci-ok:
+    needs: [checks, build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done

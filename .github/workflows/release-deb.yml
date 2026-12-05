@@ -1,0 +1,106 @@
+name: Release .deb
+
+# A pushed version tag builds the package and attaches it to the draft
+# release of that tag; the maintainer publishes the draft once every asset
+# is on it. Only the maintainer can push tags. A manual run builds the
+# package as an artifact and attaches nothing.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+# The build job can only read. Writing to the release, and the provenance
+# attestation, happen in a second job that never runs the build tools; it
+# checks out only the script that attaches the files.
+# Actions are pinned to commit SHAs (the tag is in the comment).
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # debian/rules builds with Ubuntu's versioned Rust 1.97, the toolchain
+      # the PPA builds with, not the runner's rustup one.
+      - name: Install build dependencies
+        run: |
+          tools/ci-install-packages.sh \
+            build-essential debhelper lintian \
+            cargo-1.97 rustc-1.97 pkg-config \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libusb-1.0-0-dev libudev-dev
+
+      - name: Versions agree everywhere, and with the tag
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: tools/check-version.sh ${TAG:+"$TAG"}
+
+      # The tests run inside the build (dh_auto_test).
+      - name: Build package
+        run: |
+          dpkg-buildpackage -b -us -uc
+          mkdir -p dist
+          mv ../open4k_*.deb dist/
+
+      # Warnings are reported, errors fail the build.
+      - name: Lint package
+        run: lintian --fail-on error dist/open4k_*.deb
+
+      - name: Package contents
+        run: |
+          dpkg -c dist/open4k_*.deb > contents.txt
+          for f in usr/bin/open4k \
+                   usr/lib/udev/rules.d/60-open4k-elgato.rules \
+                   usr/share/applications/io.github.emaspa.open4k.desktop \
+                   usr/share/metainfo/io.github.emaspa.open4k.metainfo.xml \
+                   usr/share/icons/hicolor/256x256/apps/open4k.png \
+                   usr/share/icons/hicolor/scalable/apps/open4k.svg; do
+            grep -q " ./$f\$" contents.txt || { echo "missing from the package: $f"; exit 1; }
+          done
+          dpkg-deb -x dist/open4k_*.deb pkgroot
+          pkgroot/usr/bin/open4k --help | head -n 1
+
+      - name: Checksums
+        run: cd dist && sha256sum open4k_*.deb > SHA256SUMS-deb.txt && cat SHA256SUMS-deb.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open4k-deb
+          path: |
+            dist/*.deb
+            dist/SHA256SUMS-deb.txt
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: script
+          sparse-checkout: tools/release-attach.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: open4k-deb
+          path: dist
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.deb
+
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: python3 -I script/tools/release-attach.py "$TAG" dist/*.deb dist/SHA256SUMS-deb.txt
