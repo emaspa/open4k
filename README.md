@@ -1,5 +1,9 @@
 ![Open4K](docs/banner.png)
 
+[![Latest release](https://img.shields.io/github/v/release/emaspa/open4k?label=release)](https://github.com/emaspa/open4k/releases)
+[![AUR](https://img.shields.io/aur/version/open4k?label=AUR)](https://aur.archlinux.org/packages/open4k)
+[![COPR](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcopr.fedorainfracloud.org%2Fapi_3%2Fpackage%3Fownername%3Demaspa%26projectname%3Dopen4k%26packagename%3Dopen4k%26with_latest_succeeded_build%3DTrue&query=%24.builds.latest_succeeded.source_package.version&label=COPR&logo=fedora&logoColor=white&color=51A2DA)](https://copr.fedorainfracloud.org/coprs/emaspa/open4k/)
+[![PPA](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.launchpad.net%2F1.0%2F~sparvoli%2F%2Barchive%2Fubuntu%2Fopen4k%3Fws.op%3DgetPublishedSources%26source_name%3Dopen4k%26exact_match%3Dtrue%26distro_series%3Dhttps%3A%2F%2Fapi.launchpad.net%2F1.0%2Fubuntu%2Fresolute%26order_by_date%3Dtrue&query=%24.entries%5B0%5D.source_package_version&label=PPA&logo=ubuntu&logoColor=white&color=E95420)](https://launchpad.net/~sparvoli/+archive/ubuntu/open4k)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-emaspa-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/emaspa)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-emaspa-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/emaspa)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/emaspa)
@@ -70,12 +74,89 @@ captures from each card. If you own one, open an issue.
 
 ## Install
 
-There are no packages yet, so build from source. Rust 1.95 is pinned in
-`rust-toolchain.toml` and rustup fetches it on the first build. GStreamer
-1.24 or newer is needed. On Ubuntu:
+Packages exist for Arch Linux and CachyOS (AUR), Ubuntu (PPA), Fedora
+(COPR), NixOS (flake) and any distribution with Flatpak. Every release
+also carries a `.deb`, an `.rpm` and the Flatpak bundle, with SHA-256
+checksums. The `.deb` and `.rpm` have a build provenance attestation;
+check one against the workflow and tag that built it:
 
 ```sh
-sudo apt install pkg-config libusb-1.0-0-dev \
+gh attestation verify open4k_<version>_amd64.deb --repo emaspa/open4k \
+    --signer-workflow emaspa/open4k/.github/workflows/release-deb.yml \
+    --source-ref refs/tags/v<version>
+```
+
+For the `.rpm`, name `release-rpm.yml`.
+
+The packages are built without DLSS, because NVIDIA's SDK can't be
+distributed with GPL code. FSR, the other upscalers and frame generation
+are all there. For DLSS, build from source with the SDK (below).
+
+**Arch Linux and CachyOS**, from the
+[AUR](https://aur.archlinux.org/packages/open4k):
+
+```sh
+yay -S open4k        # or: paru -S open4k
+```
+
+**Ubuntu** 24.04 and 26.04, from the
+[PPA](https://launchpad.net/~sparvoli/+archive/ubuntu/open4k):
+
+```sh
+sudo add-apt-repository ppa:sparvoli/open4k
+sudo apt install open4k
+```
+
+**Fedora** 44 or newer, from
+[COPR](https://copr.fedorainfracloud.org/coprs/emaspa/open4k/):
+
+```sh
+sudo dnf copr enable emaspa/open4k
+sudo dnf install open4k
+```
+
+Without the PPA or COPR, install the `.deb` or `.rpm` from the
+[latest release](https://github.com/emaspa/open4k/releases/latest) with
+`sudo apt install ./open4k_*_amd64.deb` or
+`sudo dnf install ./open4k-*.x86_64.rpm`.
+
+**NixOS**: add `inputs.open4k.url = "github:emaspa/open4k";` to your
+system flake, then these entries to its `nixosSystem.modules` list:
+
+```nix
+open4k.nixosModules.default
+{ programs.open4k.enable = true; }
+```
+
+The module installs the app and its udev rule. NVENC and VA-API recording
+need the GPU drivers enabled in your NixOS configuration.
+
+**Flatpak**: download `open4k-<version>-x86_64.flatpak` from the
+[latest release](https://github.com/emaspa/open4k/releases/latest), then:
+
+```sh
+flatpak install --user ./open4k-*-x86_64.flatpak
+flatpak run io.github.emaspa.open4k
+```
+
+The runtime comes from Flathub. A Flatpak can't install the udev rule that
+the Elgato controls need, so the Device tab shows a command to run once on
+the host. Open4K will not be published on Flathub, whose rules do not
+allow AI-assisted development.
+
+**After installing**, replug the capture card once so the udev rule
+applies. The packages install it, and the Device tab tells you when the
+card's controls are reachable. Software H.264 recording needs x264, and
+AAC audio in MP4 needs libav. The Ubuntu package recommends both and the
+AUR package lists them as optional. On Fedora they come from RPM Fusion
+(`gstreamer1-plugins-ugly` and `gstreamer1-libav`).
+
+**From source**: Rust 1.95 is pinned in `rust-toolchain.toml` and rustup
+fetches it on the first build. GStreamer 1.24 or newer is needed. On
+Ubuntu:
+
+```sh
+sudo apt install pkg-config libusb-1.0-0-dev libudev-dev \
   libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
   gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
   gstreamer1.0-libav   # AAC audio for MP4
@@ -85,11 +166,11 @@ cargo build --release -p open4k
 ./target/release/open4k
 ```
 
-**Device controls** need access to the card's USB and HID nodes. Run
+Device controls need access to the card's USB and HID nodes. Run
 `open4k --install-udev` once, or click "Install udev rule" on the Device
 tab. It installs `packaging/60-open4k-elgato.rules` through pkexec.
 
-**DLSS** needs NVIDIA's DLSS SDK at build time. Its licence doesn't allow
+DLSS needs NVIDIA's DLSS SDK at build time. Its licence doesn't allow
 mixing it into GPL source, so it isn't in this repository. Clone
 https://github.com/NVIDIA/DLSS next to the workspace as
 `../third_party/DLSS`, or point `OPEN4K_DLSS_SDK` at it. The build compiles
@@ -101,8 +182,8 @@ options. Don't distribute binaries built with DLSS: they link NVIDIA's
 proprietary NGX library into GPL code. Building it for your own use is
 fine.
 
-**The app menu entry** is `packaging/io.github.emaspa.open4k.desktop`,
-with icons in `packaging/icons/`.
+The app menu entry is `packaging/io.github.emaspa.open4k.desktop`, with
+icons in `packaging/icons/`.
 
 Settings live in `~/.config/open4k/config.toml`. Command-line flags, such
 as `--source`, `--upscaler` and `--framegen`, apply to one run and aren't
