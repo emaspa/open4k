@@ -362,12 +362,6 @@ impl Config {
         toml::to_string_pretty(self).map_err(|e| tracing::warn!("failed to serialise config: {e}")).ok()
     }
 
-    pub fn save(&self) {
-        if let Some(s) = self.to_toml() {
-            Self::write(&s);
-        }
-    }
-
     /// Write serialised config, through a temporary file so a crash mid-write
     /// can't leave a truncated config behind.
     pub fn write(toml: &str) {

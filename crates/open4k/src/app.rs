@@ -154,7 +154,15 @@ pub struct App {
     last_autosave: Instant,
     /// Text in the profile picker's "save as" field.
     pub profile_name: String,
+    /// A profile overwrite or delete waiting for its confirm click.
+    pub profile_confirm: Option<ProfileConfirm>,
     persist_config: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ProfileConfirm {
+    Overwrite(String),
+    Delete(String),
 }
 
 impl App {
@@ -234,6 +242,7 @@ impl App {
             saved_config: None,
             last_autosave: Instant::now(),
             profile_name: String::new(),
+            profile_confirm: None,
             persist_config,
         };
         if cli.record_enhanced {

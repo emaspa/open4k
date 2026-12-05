@@ -7,7 +7,7 @@ pub mod widgets;
 
 use eframe::egui::{self, Align, Color32, Layout, RichText, Sense};
 
-use crate::app::{App, SourceChoice, Tab, ToastKind};
+use crate::app::{App, ProfileConfirm, SourceChoice, Tab, ToastKind};
 use crate::config::FrameGen;
 use crate::media::devices::CardKind;
 use theme::*;
@@ -165,65 +165,110 @@ impl App {
         }
     }
 
+    /// "Profiles (name)" button with a menu laid out like OpenXLR's: a name
+    /// box with Save on top, then one row per profile with load, save over
+    /// and delete. Overwrite and delete ask for a confirm click in the row.
     fn profile_picker(&mut self, ui: &mut egui::Ui) {
         let modified = self.cfg.profile_modified();
-        let label = match &self.cfg.active_profile {
-            Some(n) if modified => format!("{n} (modified)"),
-            Some(n) => n.clone(),
-            None => "No profile".into(),
+        let (label, tip) = match &self.cfg.active_profile {
+            Some(n) if modified => (format!("Profiles ({n}*)"), format!("Settings changed since “{n}” was loaded or saved")),
+            Some(n) => (format!("Profiles ({n})"), format!("Active profile: {n}")),
+            None => ("Profiles".into(), "Save and recall the Picture, Enhance and Record settings".into()),
         };
+        let btn = ui.add(egui::Button::new(label).min_size(egui::vec2(0.0, 26.0))).on_hover_text(tip);
+
         let (mut load, mut save, mut delete) = (None, None, None);
-        egui::ComboBox::from_id_salt("profile")
-            .width(190.0)
-            .selected_text(label)
+        let shown = egui::Popup::menu(&btn)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show_ui(ui, |ui| {
-                ui.set_min_width(260.0);
-                for name in self.cfg.profiles.keys() {
-                    let active = self.cfg.active_profile.as_ref() == Some(name);
-                    if ui.selectable_label(active, name).on_hover_text("Load this profile").clicked() {
-                        load = Some(name.clone());
-                        ui.close();
-                    }
-                }
-                if self.cfg.profiles.is_empty() {
-                    ui.label(RichText::new("No saved profiles yet").color(TEXT_DIM).size(12.0));
-                }
-                ui.separator();
-                if let Some(n) = self.cfg.active_profile.clone() {
-                    if modified && ui.button(format!("Update “{n}” with current settings")).clicked() {
-                        save = Some(n.clone());
-                        ui.close();
-                    }
-                    if ui.button(format!("Delete “{n}”")).clicked() {
-                        delete = Some(n);
-                        ui.close();
-                    }
-                }
+            .width(300.0)
+            .show(|ui| {
                 ui.horizontal(|ui| {
-                    let edit = ui.add(egui::TextEdit::singleline(&mut self.profile_name).hint_text("New profile name").desired_width(170.0));
+                    let edit = ui.add(
+                        egui::TextEdit::singleline(&mut self.profile_name)
+                            .hint_text("Profile name")
+                            .vertical_align(Align::Center)
+                            .min_size(egui::vec2(0.0, 26.0))
+                            .desired_width(ui.available_width() - 60.0),
+                    );
                     let name = self.profile_name.trim().to_string();
                     let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    let exists = self.cfg.profiles.contains_key(&name);
                     let clicked = ui
-                        .add_enabled(!name.is_empty(), egui::Button::new(if exists { "Overwrite" } else { "Save" }))
-                        .on_hover_text("Save the Picture, Enhance and Record settings under this name")
+                        .add_enabled(!name.is_empty(), egui::Button::new("Save").min_size(egui::vec2(52.0, 26.0)))
+                        .on_hover_text("Save the current settings as a new profile")
                         .clicked();
                     if (clicked || enter) && !name.is_empty() {
-                        save = Some(name);
-                        self.profile_name.clear();
-                        ui.close();
+                        let existing = self.cfg.profiles.keys().find(|k| k.eq_ignore_ascii_case(&name)).cloned();
+                        match existing {
+                            Some(n) => self.profile_confirm = Some(ProfileConfirm::Overwrite(n)),
+                            None => save = Some(name),
+                        }
                     }
                 });
+                ui.add_space(4.0);
+                if self.cfg.profiles.is_empty() {
+                    ui.label(RichText::new("No profiles saved yet").color(TEXT_DIM).size(12.0));
+                }
+                let names: Vec<String> = self.cfg.profiles.keys().cloned().collect();
+                for name in names {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        let confirm = match &self.profile_confirm {
+                            Some(ProfileConfirm::Overwrite(n)) if *n == name => Some(("Overwrite", WARN)),
+                            Some(ProfileConfirm::Delete(n)) if *n == name => Some(("Delete", RECORD)),
+                            _ => None,
+                        };
+                        if let Some((verb, color)) = confirm {
+                            ui.add(egui::Label::new(RichText::new(format!("{verb} “{name}”?")).color(color).size(12.0)).truncate());
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.add(egui::Button::new("Cancel").fill(BG3)).clicked() {
+                                    self.profile_confirm = None;
+                                }
+                                if ui.add(egui::Button::new(RichText::new(verb).color(Color32::WHITE)).fill(color)).clicked() {
+                                    if verb == "Delete" {
+                                        delete = Some(name.clone());
+                                    } else {
+                                        save = Some(name.clone());
+                                    }
+                                }
+                            });
+                            return;
+                        }
+                        let active = self.cfg.active_profile.as_ref() == Some(&name);
+                        let text = if active { RichText::new(&name).color(ACCENT).strong() } else { RichText::new(&name) };
+                        let w = ui.available_width() - 2.0 * 22.0 - 2.0 * 4.0;
+                        let row = egui::Button::new((text, egui::Atom::grow())).truncate().frame_when_inactive(active).min_size(egui::vec2(w, 22.0));
+                        if ui
+                            .add(if active { row.fill(BG3) } else { row })
+                            .on_hover_text(format!("Load “{name}”"))
+                            .clicked()
+                        {
+                            load = Some(name.clone());
+                            ui.close();
+                        }
+                        if icons::row_icon_button(ui, Icon::Save, "Save the current settings over this profile", false).clicked() {
+                            self.profile_confirm = Some(ProfileConfirm::Overwrite(name.clone()));
+                        }
+                        if icons::row_icon_button(ui, Icon::Close, "Delete this profile", true).clicked() {
+                            self.profile_confirm = Some(ProfileConfirm::Delete(name.clone()));
+                        }
+                    });
+                }
             });
+        if shown.is_none() {
+            self.profile_confirm = None;
+        }
         if let Some(n) = load {
+            self.profile_confirm = None;
             self.load_profile(&n);
         }
         if let Some(n) = save {
+            self.profile_confirm = None;
+            self.profile_name.clear();
             self.cfg.save_profile(&n);
             self.toast(ToastKind::Success, format!("Saved profile “{n}”"));
         }
         if let Some(n) = delete {
+            self.profile_confirm = None;
             self.cfg.delete_profile(&n);
             self.toast(ToastKind::Info, format!("Deleted profile “{n}”"));
         }

@@ -13,6 +13,8 @@ pub enum Icon {
     Speaker,
     Muted,
     Dot,
+    Close,
+    Save,
 }
 
 fn line(p: &Painter, a: Pos2, b: Pos2, s: Stroke) {
@@ -27,6 +29,24 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Logo => {
             p.circle_stroke(c, r * 0.9, Stroke::new(2.0, color));
             p.circle_filled(c, r * 0.45, color);
+        }
+        Icon::Save => {
+            // Arrow down into a tray.
+            line(p, c + vec2(0.0, -r * 0.8), c + vec2(0.0, r * 0.25), s);
+            line(p, c + vec2(-r * 0.4, -r * 0.15), c + vec2(0.0, r * 0.25), s);
+            line(p, c + vec2(r * 0.4, -r * 0.15), c + vec2(0.0, r * 0.25), s);
+            let tray = [
+                c + vec2(-r * 0.8, r * 0.2),
+                c + vec2(-r * 0.8, r * 0.8),
+                c + vec2(r * 0.8, r * 0.8),
+                c + vec2(r * 0.8, r * 0.2),
+            ];
+            p.add(egui::Shape::line(tray.to_vec(), s));
+        }
+        Icon::Close => {
+            let d = r * 0.5;
+            line(p, c + vec2(-d, -d), c + vec2(d, d), s);
+            line(p, c + vec2(-d, d), c + vec2(d, -d), s);
         }
         Icon::Dot => {
             p.circle_filled(c, r * 0.45, color);
@@ -101,6 +121,21 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, tip: &str) -> Response {
         ui.painter().rect_filled(rect, 6.0, super::theme::BG2);
     }
     paint(ui.painter(), rect.shrink(7.0), icon, col);
+    resp.on_hover_text(tip)
+}
+
+/// A compact icon button for list rows; `danger` turns it red on hover.
+pub fn row_icon_button(ui: &mut Ui, icon: Icon, tip: &str, danger: bool) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
+    let col = match (resp.hovered(), danger) {
+        (true, true) => super::theme::RECORD,
+        (true, false) => super::theme::TEXT,
+        _ => super::theme::TEXT_DIM,
+    };
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, 4.0, super::theme::BG3);
+    }
+    paint(ui.painter(), rect.shrink(5.0), icon, col);
     resp.on_hover_text(tip)
 }
 
