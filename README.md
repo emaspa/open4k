@@ -187,7 +187,7 @@ crates/elgato4k   device control library (from upstream, plus V4L2 writes)
 crates/open4k     the app: gpu/ (shaders, processor, ngx/ for DLSS, fsr3/),
                   media/ (capture, audio, recorder, devices), control.rs, ui/
 third_party/      AMD FidelityFX FSR 3 HLSL (MIT)
-packaging/        udev rule, .desktop file
+packaging/        udev rule, desktop entry, app icon (SVG and PNGs)
 tools/kernel/     uvcvideo quirk patch for issue #8
 tools/fsr3/       FSR 3 shader build script
 ```

@@ -233,7 +233,11 @@ fn main() -> eframe::Result<()> {
             .with_title("Open4K")
             .with_app_id("io.github.emaspa.open4k")
             .with_inner_size([1440.0, 860.0])
-            .with_min_inner_size([900.0, 560.0]),
+            .with_min_inner_size([900.0, 560.0])
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../../../packaging/icons/open4k-256.png"))
+                    .expect("embedded icon is a valid PNG"),
+            ),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options,
         ..Default::default()
