@@ -1020,6 +1020,9 @@ impl App {
         }
         self.stop_capture();
         self.audio = None;
+        // Release DLSS features, then NGX, before eframe destroys the device.
+        self.processor.reset();
+        crate::gpu::ngx::shutdown();
         if self.persist_config {
             self.cfg.save();
         }

@@ -222,6 +222,7 @@ mod ffi {
             mv_scale_y: f32,
         ) -> i32;
         pub fn o4k_ngx_release(h: *mut c_void);
+        pub fn o4k_ngx_shutdown();
     }
 
     pub unsafe extern "C" fn collect(ctx: *mut c_void, name: *const c_char) {
@@ -307,6 +308,16 @@ pub fn init(device: &wgpu::Device, extensions_ok: bool) -> NgxInfo {
     }
     let _ = INFO.set(info.clone());
     info
+}
+
+/// Shut NGX down. Call after every DLSS feature is dropped and while the
+/// Vulkan device is still alive: left to process exit, NGX's frame
+/// generation module calls into a driver that has already been unloaded.
+pub fn shutdown() {
+    #[cfg(has_dlss)]
+    if INFO.get().is_some_and(|i| i.error.is_none()) {
+        unsafe { ffi::o4k_ngx_shutdown() };
+    }
 }
 
 #[cfg(has_dlss)]
