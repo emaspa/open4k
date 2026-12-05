@@ -121,6 +121,9 @@ pub struct App {
     last_signal_poll: Instant,
     pending: Option<Pending>,
     streamed_ports: HashSet<PathBuf>,
+    /// V4L2 devices whose MJPEG the hardware JPEG decoder couldn't decode
+    /// (nvjpegdec rejects 4:2:2, which the 4K S sends); they use jpegdec.
+    sw_jpeg_devices: HashSet<String>,
     last_reset: Option<Instant>,
     /// Automatic reconnect after a device error: (when, attempts so far).
     reconnect_at: Option<Instant>,
@@ -201,6 +204,7 @@ impl App {
             last_signal_poll: Instant::now(),
             pending: None,
             streamed_ports: HashSet::new(),
+            sw_jpeg_devices: HashSet::new(),
             last_reset: None,
             reconnect_at: None,
             reconnect_attempts: 0,
@@ -378,7 +382,11 @@ impl App {
             self.source_interval = 1.0 / m.fps().max(1.0);
         }
         let ctx_repaint = self.repaint_handle();
-        match CaptureSession::start(spec.clone(), ctx_repaint, true) {
+        let hw_jpeg = match &spec {
+            SourceSpec::V4l2 { path, .. } => !self.sw_jpeg_devices.contains(path),
+            _ => true,
+        };
+        match CaptureSession::start(spec.clone(), ctx_repaint, hw_jpeg) {
             Ok(s) => {
                 self.session_kind = self.current_kind();
                 self.session = Some(s);
@@ -795,6 +803,20 @@ impl App {
             match e {
                 SessionEvent::Error(msg) => {
                     tracing::error!("Capture error: {msg}");
+                    // A hardware JPEG decoder that fails before decoding a single
+                    // frame can't handle this stream (nvjpegdec and 4:2:2 MJPEG):
+                    // switch to jpegdec right away instead of retrying it.
+                    if let Some(s) = &self.session
+                        && s.frame_count() == 0
+                        && s.decoder.as_deref().is_some_and(|d| d != "jpegdec")
+                        && let SourceSpec::V4l2 { path, .. } = &s.spec
+                    {
+                        tracing::warn!("{} failed on {path}; using jpegdec", s.decoder.as_deref().unwrap_or_default());
+                        self.sw_jpeg_devices.insert(path.clone());
+                        self.stop_capture();
+                        self.start_capture();
+                        break;
+                    }
                     // stop_capture (not just dropping the session) so a 4K X
                     // gets its pre-stream reset on reconnect.
                     self.stop_capture();
