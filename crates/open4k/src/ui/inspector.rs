@@ -338,14 +338,16 @@ impl App {
                 let opts: Vec<(Upscaler, &str, bool)> = Upscaler::ALL.iter().map(|u| (*u, u.label(), up_ok(*u))).collect();
                 combo_avail(ui, "upscaler", &mut e.upscaler, &opts)
             });
+            let scaling = e.upscaler != Upscaler::Off;
             row(ui, "Output", |ui| {
                 let opts: Vec<(OutputSize, &str)> = OutputSize::ALL.iter().map(|u| (*u, u.label())).collect();
-                combo(ui, "output", &mut e.output, &opts)
+                ui.add_enabled_ui(scaling, |ui| combo(ui, "output", &mut e.output, &opts)).inner
             });
-            ui.add(egui::Slider::new(&mut e.sharpness, 0.0..=1.0).text("Sharpening (RCAS)"));
+            ui.add_enabled(scaling, egui::Slider::new(&mut e.sharpness, 0.0..=1.0).text("Sharpening (RCAS)"));
             hint(
                 ui,
                 match e.upscaler {
+                    Upscaler::Off => "No scaling or sharpening. Frames are processed at the source resolution and the display stretches them to fit the window. Frame generation still works.",
                     Upscaler::Dlss => "NVIDIA's temporal upscaler, fed with Open4K's motion vectors. Captured video has no camera jitter, so it gains detail only from the picture's own motion; compare it with FSR 1 on your source. Only active when the output is larger than the source.",
                     Upscaler::Fsr3 => "AMD's temporal upscaler, run from the FidelityFX shaders on any GPU. It's built for jittered game frames and comes out softer than FSR 1 on video; FSR 3 frame generation works with any upscaler.",
                     Upscaler::Fsr1 => "Edge-adaptive spatial upscaler. Best for games and sharp content. Falls back to Lanczos when downscaling.",

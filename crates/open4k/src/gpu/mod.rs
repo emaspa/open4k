@@ -1068,6 +1068,8 @@ impl Processor {
         }
         let mode = match upscaler {
             Upscaler::Nearest => 0,
+            // At 1:1 (the only size Off renders at) bilinear is an exact copy.
+            Upscaler::Off => 1,
             Upscaler::Bilinear => 1,
             Upscaler::Bicubic => 2,
             // FSR is upscale-only; Lanczos handles downscaling well. The
@@ -1095,7 +1097,7 @@ impl Processor {
 
     fn encode_sharpen(&self, enc: &mut wgpu::CommandEncoder, src: &Tex, dst: &Tex, enhance: &EnhanceSettings) {
         // UI sharpness 0..1 → RCAS stops 2..0 → linear exp2(-stops).
-        let sharp = if enhance.sharpness <= 0.001 || enhance.upscaler == Upscaler::Nearest {
+        let sharp = if enhance.sharpness <= 0.001 || matches!(enhance.upscaler, Upscaler::Nearest | Upscaler::Off) {
             0.0
         } else {
             (-(2.0 * (1.0 - enhance.sharpness.clamp(0.0, 1.0)))).exp2()

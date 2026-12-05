@@ -10,7 +10,7 @@ use gstreamer as gst;
 use gst::prelude::*;
 use gstreamer_video::prelude::*;
 
-use crate::config::{Config, FrameGen, FrameGenEngine, OutputSize, RecordSource};
+use crate::config::{Config, FrameGen, FrameGenEngine, OutputSize, RecordSource, Upscaler};
 use crate::control::{Command, Controller, Event, Setting};
 use crate::gpu::readback::Readback;
 use crate::gpu::{FrameMeta, Processor, Tex};
@@ -982,6 +982,7 @@ impl App {
     pub fn render_preview(&mut self, size: (u32, u32)) -> Option<(egui::TextureId, (u32, u32))> {
         let src = self.processor.source_size()?;
         let out = match self.cfg.enhance.output {
+            _ if self.cfg.enhance.upscaler == Upscaler::Off => src,
             OutputSize::Window => Processor::fit_size(src, size),
             OutputSize::Source => src,
             other => {

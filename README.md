@@ -147,7 +147,7 @@ It installs `packaging/60-open4k-elgato.rules` through pkexec.
 
 Useful flags: `--source /dev/videoN|file|test`,
 `--framegen off|adaptive|2x|3x|4x|6x`, `--fg-engine builtin|dlss|fsr3`,
-`--upscaler dlss|fsr3|fsr|lanczos|bicubic|bilinear|nearest`, `--output`,
+`--upscaler off|dlss|fsr3|fsr|lanczos|bicubic|bilinear|nearest`, `--output`,
 `--list` (devices and encoders). For automated
 checks, `--screenshot out.png --delay 3` saves the window and quits, and
 `--record SECS [--record-enhanced]` records once video arrives and quits.

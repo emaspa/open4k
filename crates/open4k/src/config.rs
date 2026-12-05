@@ -5,6 +5,9 @@ use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Upscaler {
+    /// No scaling or sharpening: the frame stays at source resolution and the
+    /// display stretches it to fit.
+    Off,
     /// Nearest neighbour (integer scaling for pixel art / retro consoles).
     Nearest,
     Bilinear,
@@ -19,10 +22,11 @@ pub enum Upscaler {
 }
 
 impl Upscaler {
-    pub const ALL: [Upscaler; 7] =
-        [Self::Dlss, Self::Fsr3, Self::Fsr1, Self::Lanczos, Self::Bicubic, Self::Bilinear, Self::Nearest];
+    pub const ALL: [Upscaler; 8] =
+        [Self::Off, Self::Dlss, Self::Fsr3, Self::Fsr1, Self::Lanczos, Self::Bicubic, Self::Bilinear, Self::Nearest];
     pub fn label(self) -> &'static str {
         match self {
+            Self::Off => "Off (source resolution)",
             Self::Nearest => "Nearest (pixel-perfect)",
             Self::Bilinear => "Bilinear",
             Self::Bicubic => "Bicubic (Catmull-Rom)",

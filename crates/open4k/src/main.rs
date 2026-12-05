@@ -108,6 +108,7 @@ fn parse_cli() -> Result<Option<Cli>, String> {
             "--record-enhanced" => cli.record_enhanced = true,
             "--upscaler" => {
                 cli.upscaler = Some(match val("--upscaler")?.as_str() {
+                    "off" | "none" => config::Upscaler::Off,
                     "fsr" | "fsr1" => config::Upscaler::Fsr1,
                     "dlss" => config::Upscaler::Dlss,
                     "fsr3" => config::Upscaler::Fsr3,

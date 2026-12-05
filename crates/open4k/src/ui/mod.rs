@@ -376,6 +376,7 @@ impl App {
 fn short_upscaler(u: crate::config::Upscaler) -> &'static str {
     use crate::config::Upscaler::*;
     match u {
+        Off => "No scaling",
         Nearest => "Nearest",
         Bilinear => "Bilinear",
         Bicubic => "Bicubic",
