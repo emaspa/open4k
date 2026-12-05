@@ -22,8 +22,21 @@ pub fn reset(busnum: u32, devnum: u32) -> std::io::Result<()> {
 pub const UDEV_RULES: &str = include_str!("../../../packaging/60-open4k-elgato.rules");
 pub const UDEV_RULES_PATH: &str = "/etc/udev/rules.d/60-open4k-elgato.rules";
 
+/// Running inside a Flatpak, which can neither see nor install host udev rules.
+pub fn in_flatpak() -> bool {
+    std::path::Path::new("/.flatpak-info").exists()
+}
+
+/// Run on the host to install the rule a Flatpak ships.
+pub const FLATPAK_UDEV_COMMAND: &str = "flatpak run --command=cat io.github.emaspa.open4k /app/share/open4k/60-open4k-elgato.rules | sudo tee /etc/udev/rules.d/60-open4k-elgato.rules >/dev/null && sudo udevadm control --reload-rules && sudo udevadm trigger";
+
 /// Install the udev rule via pkexec (graphical sudo prompt).
 pub fn install_udev_rules() -> std::io::Result<()> {
+    if in_flatpak() {
+        return Err(std::io::Error::other(format!(
+            "a Flatpak cannot install udev rules; run this on the host:\n{FLATPAK_UDEV_COMMAND}"
+        )));
+    }
     let tmp = std::env::temp_dir().join("60-open4k-elgato.rules");
     std::fs::write(&tmp, UDEV_RULES)?;
     let script = format!(
@@ -38,9 +51,32 @@ pub fn install_udev_rules() -> std::io::Result<()> {
     }
 }
 
-/// The rule installed by the app, or by a distribution package.
+/// The rule installed by the app or a distribution package, or access the
+/// rule would grant already in place. A Flatpak cannot see host rules, so
+/// there only the second check works, and only with a card plugged in.
 pub fn udev_rules_installed() -> bool {
     [UDEV_RULES_PATH, "/usr/lib/udev/rules.d/60-open4k-elgato.rules"]
         .iter()
         .any(|p| std::path::Path::new(p).exists())
+        || elgato_usb_writable()
+}
+
+/// Some Elgato (vendor 0fd9) USB device node is writable by this user.
+fn elgato_usb_writable() -> bool {
+    let Ok(entries) = std::fs::read_dir("/sys/bus/usb/devices") else { return false };
+    let read = |dir: &std::path::Path, f: &str| std::fs::read_to_string(dir.join(f)).ok().map(|s| s.trim().to_string());
+    entries.flatten().any(|e| {
+        let dir = e.path();
+        if read(&dir, "idVendor").as_deref() != Some("0fd9") {
+            return false;
+        }
+        let (Some(bus), Some(dev)) = (
+            read(&dir, "busnum").and_then(|s| s.parse::<u32>().ok()),
+            read(&dir, "devnum").and_then(|s| s.parse::<u32>().ok()),
+        ) else {
+            return false;
+        };
+        let Ok(path) = std::ffi::CString::new(format!("/dev/bus/usb/{bus:03}/{dev:03}")) else { return false };
+        unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
+    })
 }

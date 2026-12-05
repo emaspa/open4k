@@ -247,14 +247,26 @@ impl App {
             });
             if !self.udev_installed {
                 ui.separator();
-                hint(ui, "Device controls need access to the card's USB/HID nodes. Install the udev rule once (asks for your password):");
-                if ui.button("Install udev rule").clicked() {
-                    match crate::usb::install_udev_rules() {
-                        Ok(()) => {
-                            self.udev_installed = true;
-                            self.toast(ToastKind::Success, "udev rule installed. Replug the card if controls still fail");
+                if crate::usb::in_flatpak() {
+                    hint(ui, "Device controls need access to the card's USB/HID nodes. A Flatpak cannot install the udev rule, so run this once in a terminal on the host, then replug the card:");
+                    ui.add(egui::Label::new(egui::RichText::new(crate::usb::FLATPAK_UDEV_COMMAND).monospace().small()).wrap());
+                    if ui.button("Copy command").clicked() {
+                        ui.ctx().copy_text(crate::usb::FLATPAK_UDEV_COMMAND.to_string());
+                        self.toast(ToastKind::Success, "Command copied");
+                    }
+                    if ui.button("Check again").clicked() {
+                        self.udev_installed = crate::usb::udev_rules_installed();
+                    }
+                } else {
+                    hint(ui, "Device controls need access to the card's USB/HID nodes. Install the udev rule once (asks for your password):");
+                    if ui.button("Install udev rule").clicked() {
+                        match crate::usb::install_udev_rules() {
+                            Ok(()) => {
+                                self.udev_installed = true;
+                                self.toast(ToastKind::Success, "udev rule installed. Replug the card if controls still fail");
+                            }
+                            Err(e) => self.toast(ToastKind::Error, format!("Installing udev rule failed: {e}")),
                         }
-                        Err(e) => self.toast(ToastKind::Error, format!("Installing udev rule failed: {e}")),
                     }
                 }
             }
