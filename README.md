@@ -26,7 +26,7 @@ cards also get vendor controls on the Device tab:
 
 | Device | USB id | Status |
 |---|---|---|
-| 4K S | 0fd9:00ae, 0fd9:00af | preview, recording and audio verified at 2160p60 with a PS5; HDR tone mapping and HDMI colour range verified on the maintainer's unit; audio input and the hardware scaler coded from elgato4k-linux, not yet checked |
+| 4K S | 0fd9:00ae, 0fd9:00af | everything verified at 2160p60 with a PS5: preview, recording, audio, HDR tone mapping, HDMI colour range, audio input and the hardware scaler |
 | 4K X | 0fd9:009b to 0fd9:009d | HDR tone mapping, colour range, EDID source, custom EDID upload, USB speed and live HDMI signal reporting, from elgato4k-linux; not yet run with Open4K on hardware |
 | Cam Link 4K | 0fd9:0066 | recognised; viewing and recording as a UVC device |
 | HD60 X | 0fd9:008a | recognised; viewing and recording as a UVC device |
