@@ -77,6 +77,7 @@ impl App {
                     ui.add_space(12.0);
                     self.source_picker(ui);
                     self.mode_picker(ui);
+                    self.profile_picker(ui);
                     ui.add_space(6.0);
                     self.signal_badge(ui);
 
@@ -161,6 +162,70 @@ impl App {
         });
         if let Some(m) = pick {
             self.select_mode(m);
+        }
+    }
+
+    fn profile_picker(&mut self, ui: &mut egui::Ui) {
+        let modified = self.cfg.profile_modified();
+        let label = match &self.cfg.active_profile {
+            Some(n) if modified => format!("{n} (modified)"),
+            Some(n) => n.clone(),
+            None => "No profile".into(),
+        };
+        let (mut load, mut save, mut delete) = (None, None, None);
+        egui::ComboBox::from_id_salt("profile")
+            .width(190.0)
+            .selected_text(label)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                ui.set_min_width(260.0);
+                for name in self.cfg.profiles.keys() {
+                    let active = self.cfg.active_profile.as_ref() == Some(name);
+                    if ui.selectable_label(active, name).on_hover_text("Load this profile").clicked() {
+                        load = Some(name.clone());
+                        ui.close();
+                    }
+                }
+                if self.cfg.profiles.is_empty() {
+                    ui.label(RichText::new("No saved profiles yet").color(TEXT_DIM).size(12.0));
+                }
+                ui.separator();
+                if let Some(n) = self.cfg.active_profile.clone() {
+                    if modified && ui.button(format!("Update “{n}” with current settings")).clicked() {
+                        save = Some(n.clone());
+                        ui.close();
+                    }
+                    if ui.button(format!("Delete “{n}”")).clicked() {
+                        delete = Some(n);
+                        ui.close();
+                    }
+                }
+                ui.horizontal(|ui| {
+                    let edit = ui.add(egui::TextEdit::singleline(&mut self.profile_name).hint_text("New profile name").desired_width(170.0));
+                    let name = self.profile_name.trim().to_string();
+                    let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let exists = self.cfg.profiles.contains_key(&name);
+                    let clicked = ui
+                        .add_enabled(!name.is_empty(), egui::Button::new(if exists { "Overwrite" } else { "Save" }))
+                        .on_hover_text("Save the Picture, Enhance and Record settings under this name")
+                        .clicked();
+                    if (clicked || enter) && !name.is_empty() {
+                        save = Some(name);
+                        self.profile_name.clear();
+                        ui.close();
+                    }
+                });
+            });
+        if let Some(n) = load {
+            self.load_profile(&n);
+        }
+        if let Some(n) = save {
+            self.cfg.save_profile(&n);
+            self.toast(ToastKind::Success, format!("Saved profile “{n}”"));
+        }
+        if let Some(n) = delete {
+            self.cfg.delete_profile(&n);
+            self.toast(ToastKind::Info, format!("Deleted profile “{n}”"));
         }
     }
 

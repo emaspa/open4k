@@ -153,6 +153,11 @@ checks, `--screenshot out.png --delay 3` saves the window and quits, and
 `--record SECS [--record-enhanced]` records once video arrives and quits.
 Flags apply to that run only and are not saved to the config file.
 
+Open4K writes your settings to `~/.config/open4k/config.toml` about a second
+after each change. The Profile menu in the top bar stores named sets of the
+Picture, Enhance and Record settings. Source, capture mode and audio device
+aren't part of a profile.
+
 ## Upstream issues and pull requests
 
 As of 2026-12-03:

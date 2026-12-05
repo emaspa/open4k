@@ -149,6 +149,11 @@ pub struct App {
     /// CLI automation: (seconds, started-at).
     auto_record: Option<(f64, Option<Instant>)>,
     pub quit_requested: bool,
+    /// Config as last written, so autosave only writes on change.
+    saved_config: Option<String>,
+    last_autosave: Instant,
+    /// Text in the profile picker's "save as" field.
+    pub profile_name: String,
     persist_config: bool,
 }
 
@@ -226,6 +231,9 @@ impl App {
             repaint_ctx: cc.egui_ctx.clone(),
             auto_record: cli.record_secs.map(|s| (s, None)),
             quit_requested: false,
+            saved_config: None,
+            last_autosave: Instant::now(),
+            profile_name: String::new(),
             persist_config,
         };
         if cli.record_enhanced {
@@ -1035,6 +1043,32 @@ impl App {
         self.cfg.enhance.framegen.enabled() && self.session.is_some()
     }
 
+    /// Write the config when it has changed, at most once a second (or now,
+    /// with `force`). Saving only on exit lost everything when the app was
+    /// killed or the session crashed.
+    pub fn autosave(&mut self, force: bool) {
+        if !self.persist_config || (!force && self.last_autosave.elapsed() < Duration::from_secs(1)) {
+            return;
+        }
+        self.last_autosave = Instant::now();
+        let Some(s) = self.cfg.to_toml() else { return };
+        if self.saved_config.as_deref() != Some(s.as_str()) {
+            Config::write(&s);
+            self.saved_config = Some(s);
+        }
+    }
+
+    pub fn load_profile(&mut self, name: &str) {
+        if !self.cfg.load_profile(name) {
+            return;
+        }
+        // The profile may name an encoder this machine doesn't have.
+        if !self.cfg.record.encoder.is_empty() && !self.encoders.iter().any(|e| e.factory == self.cfg.record.encoder) {
+            self.cfg.record.encoder.clear();
+        }
+        self.toast(ToastKind::Success, format!("Loaded profile “{name}”"));
+    }
+
     pub fn on_exit(&mut self) {
         if let Some(r) = self.recorder.take() {
             self.detach_recorder_taps();
@@ -1050,8 +1084,6 @@ impl App {
         // Release DLSS features, then NGX, before eframe destroys the device.
         self.processor.reset();
         crate::gpu::ngx::shutdown();
-        if self.persist_config {
-            self.cfg.save();
-        }
+        self.autosave(true);
     }
 }

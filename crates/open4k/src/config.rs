@@ -1,6 +1,7 @@
 //! Persisted user configuration.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,7 +192,7 @@ pub enum Transfer {
     Hlg,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ColorSettings {
     pub brightness: f32,
@@ -223,7 +224,7 @@ impl Default for ColorSettings {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EnhanceSettings {
     pub upscaler: Upscaler,
@@ -264,7 +265,7 @@ pub enum RecordSource {
     Enhanced,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RecordSettings {
     pub directory: PathBuf,
@@ -292,6 +293,16 @@ impl Default for RecordSettings {
     }
 }
 
+/// A named snapshot of the Picture, Enhance and Record settings. Source,
+/// mode and audio device stay per-machine and aren't part of a profile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Profile {
+    pub color: ColorSettings,
+    pub enhance: EnhanceSettings,
+    pub record: RecordSettings,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -309,6 +320,9 @@ pub struct Config {
     /// stops delivering video after a stream is closed; upstream issue #8).
     pub reset_4kx_before_stream: bool,
     pub stall_watchdog: bool,
+    pub profiles: BTreeMap<String, Profile>,
+    /// The profile last loaded or saved; the settings may have changed since.
+    pub active_profile: Option<String>,
 }
 
 impl Default for Config {
@@ -326,6 +340,8 @@ impl Default for Config {
             inspector_open: true,
             reset_4kx_before_stream: true,
             stall_watchdog: true,
+            profiles: BTreeMap::new(),
+            active_profile: None,
         }
     }
 }
@@ -342,18 +358,109 @@ impl Config {
             .unwrap_or_default()
     }
 
+    pub fn to_toml(&self) -> Option<String> {
+        toml::to_string_pretty(self).map_err(|e| tracing::warn!("failed to serialise config: {e}")).ok()
+    }
+
     pub fn save(&self) {
+        if let Some(s) = self.to_toml() {
+            Self::write(&s);
+        }
+    }
+
+    /// Write serialised config, through a temporary file so a crash mid-write
+    /// can't leave a truncated config behind.
+    pub fn write(toml: &str) {
         let Some(path) = Self::path() else { return };
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        match toml::to_string_pretty(self) {
-            Ok(s) => {
-                if let Err(e) = std::fs::write(&path, s) {
-                    tracing::warn!("failed to save config: {e}");
-                }
-            }
-            Err(e) => tracing::warn!("failed to serialise config: {e}"),
+        let tmp = path.with_extension("toml.tmp");
+        if let Err(e) = std::fs::write(&tmp, toml).and_then(|()| std::fs::rename(&tmp, &path)) {
+            tracing::warn!("failed to save config: {e}");
         }
+    }
+
+    pub fn current_profile(&self) -> Profile {
+        Profile { color: self.color.clone(), enhance: self.enhance.clone(), record: self.record.clone() }
+    }
+
+    /// Whether the settings differ from the active profile.
+    pub fn profile_modified(&self) -> bool {
+        self.active_profile
+            .as_ref()
+            .and_then(|n| self.profiles.get(n))
+            .is_some_and(|p| *p != self.current_profile())
+    }
+
+    pub fn save_profile(&mut self, name: &str) {
+        self.profiles.insert(name.to_string(), self.current_profile());
+        self.active_profile = Some(name.to_string());
+    }
+
+    pub fn load_profile(&mut self, name: &str) -> bool {
+        let Some(p) = self.profiles.get(name).cloned() else { return false };
+        self.color = p.color;
+        self.enhance = p.enhance;
+        self.record = p.record;
+        self.active_profile = Some(name.to_string());
+        true
+    }
+
+    pub fn delete_profile(&mut self, name: &str) {
+        self.profiles.remove(name);
+        if self.active_profile.as_deref() == Some(name) {
+            self.active_profile = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+
+    #[test]
+    fn save_modify_load_delete() {
+        let mut c = Config::default();
+        c.enhance.upscaler = Upscaler::Lanczos;
+        c.save_profile("PS5");
+        assert_eq!(c.active_profile.as_deref(), Some("PS5"));
+        assert!(!c.profile_modified());
+
+        c.enhance.upscaler = Upscaler::Off;
+        c.color.brightness = 0.2;
+        assert!(c.profile_modified());
+
+        assert!(c.load_profile("PS5"));
+        assert_eq!(c.enhance.upscaler, Upscaler::Lanczos);
+        assert_eq!(c.color.brightness, ColorSettings::default().brightness);
+        assert!(!c.profile_modified());
+        assert!(!c.load_profile("missing"));
+
+        c.delete_profile("PS5");
+        assert!(c.profiles.is_empty());
+        assert_eq!(c.active_profile, None);
+    }
+
+    #[test]
+    fn profiles_survive_toml_round_trip() {
+        let mut c = Config::default();
+        c.enhance.upscaler = Upscaler::Dlss;
+        c.save_profile("DLSS 4K");
+        c.enhance.upscaler = Upscaler::Off;
+        c.save_profile("Raw");
+        let back: Config = toml::from_str(&c.to_toml().unwrap()).unwrap();
+        assert_eq!(back.profiles, c.profiles);
+        assert_eq!(back.active_profile.as_deref(), Some("Raw"));
+        assert_eq!(back.profiles["DLSS 4K"].enhance.upscaler, Upscaler::Dlss);
+    }
+
+    #[test]
+    fn old_config_without_profiles_still_loads() {
+        let old = "last_mode = \"x\"\nmonitor_volume = 0.5\n";
+        let c: Config = toml::from_str(old).unwrap();
+        assert!(c.profiles.is_empty());
+        assert_eq!(c.active_profile, None);
+        assert_eq!(c.monitor_volume, 0.5);
     }
 }

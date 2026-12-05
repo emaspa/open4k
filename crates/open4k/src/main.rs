@@ -168,6 +168,7 @@ impl eframe::App for Shell {
         }
         self.app.update_media();
         self.app.draw(ui);
+        self.app.autosave(false);
         if self.app.wants_continuous_repaint() {
             ui.ctx().request_repaint();
         } else {
