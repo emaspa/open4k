@@ -2,9 +2,9 @@
 //! worker thread so USB transfers never stall the UI.
 //!
 //! Transport rules:
-//! * 4K S — HID on interface 7; independent of the video interfaces, so it is
+//! * 4K S: HID on interface 7; independent of the video interfaces, so it is
 //!   always safe while streaming.
-//! * 4K X — first try `UVCIOC_CTRL_QUERY` through the bound uvcvideo driver
+//! * 4K X: first try `UVCIOC_CTRL_QUERY` through the bound uvcvideo driver
 //!   (keeps streaming). Kernels without variable-length XU support reject
 //!   that with ENOBUFS; then libusb has to detach uvcvideo, which tears the
 //!   stream down. The app stops capture first and restarts it afterwards.
@@ -105,7 +105,7 @@ impl Controller {
 fn err(e: impl std::fmt::Display) -> String {
     let s = e.to_string();
     if s.contains("Access denied") || s.contains("Permission denied") {
-        format!("{s} — install the udev rule (see README) or run `open4k --install-udev`")
+        format!("{s}. Install the udev rule (see README) or run `open4k --install-udev`")
     } else {
         s
     }

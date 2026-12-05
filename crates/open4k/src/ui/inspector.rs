@@ -12,7 +12,7 @@ use crate::control::Setting;
 use crate::media::devices::CardKind;
 
 fn combo<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, value: &mut T, options: &[(T, &str)]) -> bool {
-    let current = options.iter().find(|(v, _)| v == value).map(|(_, l)| *l).unwrap_or("—");
+    let current = options.iter().find(|(v, _)| v == value).map(|(_, l)| *l).unwrap_or("Unknown");
     let mut changed = false;
     egui::ComboBox::from_id_salt(id).width(ui.available_width().min(200.0)).selected_text(current).show_ui(ui, |ui| {
         for (v, l) in options {
@@ -26,7 +26,7 @@ fn combo<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, value: &mut T, option
 
 /// A combo box whose unavailable entries are shown greyed out.
 fn combo_avail<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, value: &mut T, options: &[(T, &str, bool)]) -> bool {
-    let current = options.iter().find(|(v, _, _)| v == value).map(|(_, l, _)| *l).unwrap_or("—");
+    let current = options.iter().find(|(v, _, _)| v == value).map(|(_, l, _)| *l).unwrap_or("Unknown");
     let mut changed = false;
     egui::ComboBox::from_id_salt(id).width(ui.available_width().min(230.0)).selected_text(current).show_ui(ui, |ui| {
         for (v, l, ok) in options {
@@ -82,7 +82,7 @@ impl App {
                         };
                         kv(ui, "Link", label);
                         if sp == 480 {
-                            hint(ui, "Note: running at USB 2.0 speed — use a USB 3 port/cable for full resolution.");
+                            hint(ui, "Note: running at USB 2.0 speed. Use a USB 3 port and cable for full resolution.");
                         }
                     }
                 }
@@ -252,7 +252,7 @@ impl App {
                     match crate::usb::install_udev_rules() {
                         Ok(()) => {
                             self.udev_installed = true;
-                            self.toast(ToastKind::Success, "udev rule installed — replug the card if controls still fail");
+                            self.toast(ToastKind::Success, "udev rule installed. Replug the card if controls still fail");
                         }
                         Err(e) => self.toast(ToastKind::Error, format!("Installing udev rule failed: {e}")),
                     }

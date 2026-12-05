@@ -1,4 +1,4 @@
-// AMD FidelityFX Super Resolution 1.0 — RCAS (Robust Contrast Adaptive Sharpening).
+// AMD FidelityFX Super Resolution 1.0, RCAS (Robust Contrast Adaptive Sharpening).
 // WGSL port of ffx_fsr1.h (FsrRcasF, 32-bit path, with denoise).
 // Also performs the final store to the 8-bit presentation texture.
 //

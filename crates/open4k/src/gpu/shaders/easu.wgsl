@@ -1,4 +1,4 @@
-// AMD FidelityFX Super Resolution 1.0 — EASU (Edge Adaptive Spatial Upsampling).
+// AMD FidelityFX Super Resolution 1.0, EASU (Edge Adaptive Spatial Upsampling).
 // WGSL port of ffx_fsr1.h (FsrEasuF, 32-bit path).
 //
 // Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.

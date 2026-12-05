@@ -1,4 +1,4 @@
-//! Open4K — capture-card viewer and recorder for Linux with GPU upscaling
+//! Open4K, a capture-card viewer and recorder for Linux with GPU upscaling
 //! and frame generation.
 
 mod app;
@@ -31,7 +31,7 @@ pub struct Cli {
 }
 
 const HELP: &str = "\
-open4k — capture-card viewer/recorder with GPU upscaling and frame generation
+open4k, a capture-card viewer and recorder with GPU upscaling and frame generation
 
 USAGE: open4k [OPTIONS]
 

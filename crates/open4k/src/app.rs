@@ -646,7 +646,7 @@ impl App {
         let stalled = s.seconds_since_frame() > 4.0;
         let cooled = self.last_reset.is_none_or(|t| t.elapsed() > Duration::from_secs(20));
         if stalled && cooled {
-            self.toast(ToastKind::Warning, "No video from the 4K X for 4 s — resetting the card");
+            self.toast(ToastKind::Warning, "No video from the 4K X for 4 s, resetting the card");
             self.reset_and_restart(None);
         }
     }
@@ -673,7 +673,7 @@ impl App {
             return;
         }
         if self.session.is_none() {
-            self.toast(ToastKind::Warning, "Nothing to record — no active source");
+            self.toast(ToastKind::Warning, "Nothing to record, no source is active");
             return;
         }
         let Some(enc) = self.encoder() else {
