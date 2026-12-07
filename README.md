@@ -31,7 +31,7 @@ cards also get vendor controls on the Device tab:
 | Device | USB id | Status |
 |---|---|---|
 | 4K S | 0fd9:00ae, 0fd9:00af | everything verified at 2160p60 with a PS5: preview, recording, audio, HDR tone mapping, HDMI colour range, audio input and the hardware scaler |
-| 4K X | 0fd9:009b to 0fd9:009d | HDR tone mapping, colour range, EDID source, custom EDID upload, USB speed and live HDMI signal reporting, from elgato4k-linux; not yet run with Open4K on hardware |
+| 4K X | 0fd9:009b to 0fd9:009d | verified at 2160p60 with a PS5 on firmware 25.08.15: preview, EDID source and HDMI re-plug. HDR tone mapping, colour range, custom EDID upload, USB speed and live HDMI signal reporting come from elgato4k-linux and haven't been run with Open4K yet |
 | Cam Link 4K | 0fd9:0066 | recognised; viewing and recording as a UVC device |
 | HD60 X | 0fd9:008a | recognised; viewing and recording as a UVC device |
 
@@ -236,10 +236,10 @@ saved; `open4k --help` lists them.
 
 ## Status
 
-Early. Developed with an Elgato 4K S, a PS5 and an RTX 5090 on Vulkan;
-frame generation and upscaling were also measured against test sources
-with known motion. Anthropic's Claude wrote much of the code. Hardware
-behaviour was checked on the 4K S unless the table says otherwise.
+Early. Developed with an Elgato 4K S, an Elgato 4K X, a PS5 and an RTX
+5090 on Vulkan; frame generation and upscaling were also measured against
+test sources with known motion. Anthropic's Claude wrote much of the code.
+The device table says which card controls were checked on hardware.
 
 ## Licence
 
