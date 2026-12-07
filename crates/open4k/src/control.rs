@@ -25,7 +25,8 @@ pub enum Setting {
     AudioInput(ek::AudioInput),
     Scaler(ek::VideoScaler),
     UsbSpeed(ek::UsbSpeed),
-    Hpd(bool),
+    /// Release HDMI hot-plug, wait, assert it again: the source re-reads the EDID.
+    Replug,
 }
 
 impl Setting {
@@ -37,7 +38,7 @@ impl Setting {
             Self::AudioInput(v) => format!("Audio input: {v}"),
             Self::Scaler(v) => format!("Video scaler: {v}"),
             Self::UsbSpeed(v) => format!("USB speed: {v}"),
-            Self::Hpd(on) => format!("HDMI hot-plug: {}", if *on { "asserted" } else { "released" }),
+            Self::Replug => "HDMI re-plug".into(),
         }
     }
 
@@ -65,8 +66,9 @@ pub enum Command {
 pub enum Event {
     Status(Result<ek::DeviceStatus, String>),
     Signal(Result<ek::HdmiSignal, String>),
-    /// Setting applied; `interrupted` = went through libusb (capture must restart).
-    Applied { what: String, interrupted: bool },
+    /// Setting applied; `interrupted` = went through libusb (capture must
+    /// restart); `reset` = the card must be reset for it to take effect.
+    Applied { what: String, interrupted: bool, reset: bool },
     /// The setting needs libusb and the stream must be stopped first.
     NeedsCaptureStop(Setting),
     Failed { what: String, error: String },
@@ -111,19 +113,32 @@ fn err(e: impl std::fmt::Display) -> String {
     }
 }
 
+/// How long hot-plug stays released. Back-to-back off/on wasn't enough for a
+/// PS5 to re-read the EDID; 2 s was (2026-12-07).
+const REPLUG_HOLD: Duration = Duration::from_secs(2);
+
+fn replug(dev: &ek::ElgatoDevice) -> Result<(), ek::ElgatoError> {
+    dev.set_hdmi_hpd(false)?;
+    std::thread::sleep(REPLUG_HOLD);
+    dev.set_hdmi_hpd(true)
+}
+
 fn run(cmd: Command, v4l2_writes_work: &mut Option<bool>) -> Event {
     match cmd {
         Command::ReadStatus => Event::Status(ek::ElgatoDevice::open().and_then(|d| d.read_status()).map_err(err)),
         Command::ReadSignal { video_path } => Event::Signal(ek::read_hdmi_signal_v4l2(&video_path).map_err(err)),
         Command::Apply { setting, kind, video_path, allow_libusb } => {
             let what = setting.describe();
+            // A 4K X only switches EDID source after a reset (2026-12-07: the
+            // PS5 picture came back only once the card was reset).
+            let reset = matches!(setting, Setting::EdidSource(_)) && kind == CardKind::Elgato4KX;
             // 4K X: try the live V4L2 path first.
             if let (Some(path), Some(payload)) = (&video_path, setting.payload_4kx())
                 && *v4l2_writes_work != Some(false) {
                     match ek::write_setting_v4l2(path, payload) {
                         Ok(()) => {
                             *v4l2_writes_work = Some(true);
-                            return Event::Applied { what, interrupted: false };
+                            return Event::Applied { what, interrupted: false, reset };
                         }
                         Err(e) if ek::is_driver_length_error(&e) => {
                             tracing::info!("uvcvideo rejects variable-length XU writes; falling back to libusb");
@@ -144,15 +159,17 @@ fn run(cmd: Command, v4l2_writes_work: &mut Option<bool>) -> Event {
             let r = match &setting {
                 Setting::Hdr(v) => dev.set_hdr_mapping(*v),
                 Setting::Range(v) => dev.set_hdmi_range(*v),
-                Setting::EdidSource(v) => dev.set_edid_source(*v),
+                // The source only reads the 4K X's new EDID after a hot-plug
+                // (hot-plug control is 4K X only).
+                Setting::EdidSource(v) => dev.set_edid_source(*v).and_then(|()| if reset { replug(&dev) } else { Ok(()) }),
                 Setting::AudioInput(v) => dev.set_audio_input(*v),
                 Setting::Scaler(v) => dev.set_video_scaler(*v),
                 Setting::UsbSpeed(v) => dev.set_usb_speed(*v),
-                Setting::Hpd(on) => dev.set_hdmi_hpd(*on),
+                Setting::Replug => replug(&dev),
             };
             drop(dev);
             match r {
-                Ok(()) => Event::Applied { what, interrupted: interrupts },
+                Ok(()) => Event::Applied { what, interrupted: interrupts, reset },
                 Err(e) => Event::Failed { what, error: err(e) },
             }
         }

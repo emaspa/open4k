@@ -213,9 +213,17 @@ saved; `open4k --help` lists them.
   can't read. Open4K notices and decodes it on the CPU, which keeps up at
   2160p60.
 - A 4K X can stop sending video after a stream is reopened, because Linux
-  skips a USB request Windows sends. Open4K resets the card before
-  reopening and restarts a stalled stream after 4 seconds. A uvcvideo
-  patch is in `tools/kernel/`, untested on hardware.
+  skips a USB request Windows sends. Firmware 25.08.15 doesn't do this.
+  For firmware that does, turn on "Reset card before restarting a stream"
+  on the Device tab. Open4K resets the card when the stream stalls for 4
+  seconds, at most twice in a row. A uvcvideo patch is in
+  `tools/kernel/`, untested on hardware.
+- With nothing plugged into the 4K X's HDMI OUT, set EDID source to
+  Internal on the Device tab. With Display or Merged, the source gets no
+  EDID and sends no picture, and the card shows its own "NO SIGNAL"
+  screen. The new EDID source takes effect only after a card reset, so
+  Open4K resets the card after changing it. The 4K X can't report its
+  EDID source, so the Device tab shows the last one chosen in Open4K.
 - Live HDMI signal reporting on the 4K X needs a uvcvideo that accepts
   variable-length extension unit transfers
   ([details](crates/elgato4k/docs/HDMI_SIGNAL.md)).

@@ -14,6 +14,9 @@ use theme::*;
 use widgets::*;
 use icons::Icon;
 
+/// Shown when a 4K X sends no video; see `App::with_edid_hint`.
+pub(crate) const EDID_HINT_4KX: &str = "Nothing on the 4K X's HDMI OUT? Set EDID source to Internal on the Device tab.";
+
 impl App {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         self.shortcuts(ui.ctx());
@@ -392,7 +395,8 @@ impl App {
                 let img_rect = egui::Rect::from_center_size(rect.center(), size);
                 painter.image(tex, img_rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
                 if self.session.as_ref().is_some_and(|s| s.seconds_since_frame() > 1.5) {
-                    self.center_message(&painter, rect, "No signal", "The source stopped sending frames");
+                    let sub = self.with_edid_hint("The source stopped sending frames");
+                    self.center_message(&painter, rect, "No signal", &sub);
                 }
             }
             None => {
@@ -404,7 +408,7 @@ impl App {
                         format!("The capture stream was interrupted; retrying in {:.0} s", self.reconnecting_in().unwrap_or(0.0).ceil()),
                     ),
                     (_, None) => ("Source not running", "Select it again from the source menu to retry".to_string()),
-                    (_, Some(_)) => ("Waiting for video…", "Check that the HDMI source is on and connected".to_string()),
+                    (_, Some(_)) => ("Waiting for video…", self.with_edid_hint("Check that the HDMI source is on and connected")),
                 };
                 self.center_message(&painter, rect, title, &sub);
             }
@@ -413,6 +417,17 @@ impl App {
             self.stats_overlay(ui, rect);
         }
         self.draw_toasts(ui, rect);
+    }
+
+    /// A 4K X with nothing on its HDMI OUT offers the source no EDID unless the
+    /// EDID source is Internal, and the source then sends nothing. The card
+    /// can't report its EDID source, so point at the setting whenever it goes quiet.
+    fn with_edid_hint(&self, sub: &str) -> String {
+        if self.current_kind() == CardKind::Elgato4KX {
+            format!("{sub}\n{EDID_HINT_4KX}")
+        } else {
+            sub.to_string()
+        }
     }
 
     fn center_message(&self, painter: &egui::Painter, rect: egui::Rect, title: &str, sub: &str) {

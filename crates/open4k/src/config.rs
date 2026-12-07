@@ -318,8 +318,13 @@ pub struct Config {
     pub inspector_open: bool,
     /// Reset a 4K X before restarting a stream (works around firmware that
     /// stops delivering video after a stream is closed; upstream issue #8).
+    /// Off by default: firmware 25.08.15 reopens fine without it, and every
+    /// 4K X setting change ends in a reopen.
     pub reset_4kx_before_stream: bool,
     pub stall_watchdog: bool,
+    /// EDID source last chosen for the 4K X ("display", "merged", "internal").
+    /// The card can't report it, so the Device tab shows this instead.
+    pub edid_source_4kx: Option<String>,
     pub profiles: BTreeMap<String, Profile>,
     /// The profile last loaded or saved; the settings may have changed since.
     pub active_profile: Option<String>,
@@ -338,8 +343,9 @@ impl Default for Config {
             monitor_muted: false,
             show_stats: true,
             inspector_open: true,
-            reset_4kx_before_stream: true,
+            reset_4kx_before_stream: false,
             stall_watchdog: true,
+            edid_source_4kx: None,
             profiles: BTreeMap::new(),
             active_profile: None,
         }
@@ -347,6 +353,10 @@ impl Default for Config {
 }
 
 impl Config {
+    pub fn edid_source_4kx(&self) -> Option<elgato4k_linux::EdidSource> {
+        self.edid_source_4kx.as_deref().and_then(|s| s.parse().ok())
+    }
+
     fn path() -> Option<PathBuf> {
         directories::ProjectDirs::from("io.github", "emaspa", "open4k").map(|d| d.config_dir().join("config.toml"))
     }

@@ -152,17 +152,33 @@ impl App {
                 self.patch_status(|s| s.hdmi_color_range = Some(ek::ReadValue::Known(range)));
             }
 
-            let mut edid = status.as_ref().and_then(|s| s.edid_source.as_ref()).and_then(read_value).unwrap_or(ek::EdidSource::Display);
+            // The 4K X can't report its EDID source: show the one last chosen
+            // in Open4K, or "Unknown" rather than a default that looks real.
+            let read = status.as_ref().and_then(|s| s.edid_source.as_ref()).and_then(read_value);
+            let mut edid = match kind {
+                CardKind::Elgato4KX => read.or(self.cfg.edid_source_4kx()),
+                _ => Some(read.unwrap_or(ek::EdidSource::Display)),
+            };
             if row(ui, "EDID source", |ui| {
                 combo(
                     ui,
                     "edid",
                     &mut edid,
-                    &[(ek::EdidSource::Display, "Display (passthrough)"), (ek::EdidSource::Merged, "Merged"), (ek::EdidSource::Internal, "Internal")],
+                    &[(Some(ek::EdidSource::Display), "Display (passthrough)"), (Some(ek::EdidSource::Merged), "Merged"), (Some(ek::EdidSource::Internal), "Internal")],
                 )
-            }) {
+            }) && let Some(edid) = edid
+            {
                 self.apply_setting(Setting::EdidSource(edid));
                 self.patch_status(|s| s.edid_source = Some(ek::ReadValue::Known(edid)));
+                if kind == CardKind::Elgato4KX {
+                    self.remember_edid_source(edid);
+                }
+            }
+            if kind == CardKind::Elgato4KX {
+                hint(
+                    ui,
+                    "With nothing on the card's HDMI OUT, choose Internal: Display and Merged then give the source no EDID, and it sends no picture. The 4K X can't report this setting, so the menu shows the last value chosen in Open4K.",
+                );
             }
 
             if kind == CardKind::Elgato4KS {
@@ -203,8 +219,7 @@ impl App {
                             self.controller.send(crate::control::Command::UploadEdid { slot: 0, path: p });
                         }
                     if ui.button("HDMI re-plug").on_hover_text("Toggle hot-plug detect so the source re-reads the EDID").clicked() {
-                        self.apply_setting(Setting::Hpd(false));
-                        self.apply_setting(Setting::Hpd(true));
+                        self.apply_setting(Setting::Replug);
                     }
                 });
             });
@@ -232,10 +247,10 @@ impl App {
                 toggle_row(
                     ui,
                     "Reset card before restarting a stream",
-                    "The 4K X sends empty frames when a stream is reopened until it is reset (Linux uvcvideo does not send SET_INTERFACE after COMMIT). Resetting replays the driver probe.",
+                    "For 4K X firmware that sends only empty frames after a stream is reopened (Linux uvcvideo does not send SET_INTERFACE after COMMIT). Resetting replays the driver probe. A stream always starts with a few seconds of empty frames; that alone doesn't need this.",
                     &mut self.cfg.reset_4kx_before_stream,
                 );
-                toggle_row(ui, "Auto-recover stalled stream", "Reset the card if no frames arrive for 4 seconds", &mut self.cfg.stall_watchdog);
+                toggle_row(ui, "Auto-recover stalled stream", "Reset the card if no frames arrive for 4 seconds (at most twice in a row)", &mut self.cfg.stall_watchdog);
             }
             ui.horizontal(|ui| {
                 if ui.button("Reset USB device").clicked() {

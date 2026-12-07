@@ -125,6 +125,8 @@ pub struct App {
     /// (nvjpegdec rejects 4:2:2, which the 4K S sends); they use jpegdec.
     sw_jpeg_devices: HashSet<String>,
     last_reset: Option<Instant>,
+    /// Watchdog resets since frames last flowed; it gives up after `WATCHDOG_TRIES`.
+    watchdog_resets: u32,
     /// Automatic reconnect after a device error: (when, attempts so far).
     reconnect_at: Option<Instant>,
     reconnect_attempts: u32,
@@ -158,6 +160,9 @@ pub struct App {
     pub profile_confirm: Option<ProfileConfirm>,
     persist_config: bool,
 }
+
+/// Stall-watchdog resets in a row before it gives up.
+const WATCHDOG_TRIES: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProfileConfirm {
@@ -219,6 +224,7 @@ impl App {
             streamed_ports: HashSet::new(),
             sw_jpeg_devices: HashSet::new(),
             last_reset: None,
+            watchdog_resets: 0,
             reconnect_at: None,
             reconnect_attempts: 0,
             busy: None,
@@ -326,6 +332,7 @@ impl App {
     pub fn select_source(&mut self, choice: SourceChoice) {
         self.reconnect_at = None;
         self.reconnect_attempts = 0;
+        self.watchdog_resets = 0;
         self.stop_capture();
         self.device_status = None;
         self.signal = None;
@@ -370,6 +377,7 @@ impl App {
     pub fn restart_capture(&mut self) {
         self.reconnect_at = None;
         self.reconnect_attempts = 0;
+        self.watchdog_resets = 0;
         self.stop_capture();
         self.start_capture();
     }
@@ -431,6 +439,12 @@ impl App {
         if self.recorder.is_some() {
             self.attach_recorder_taps();
         }
+    }
+
+    /// Record an EDID source chosen in the Device tab, so the menu can show
+    /// it (the 4K X can't report it).
+    pub fn remember_edid_source(&mut self, edid: elgato4k_linux::EdidSource) {
+        self.cfg.edid_source_4kx = Some(edid.to_string().to_lowercase());
     }
 
     pub fn stop_capture(&mut self) {
@@ -566,10 +580,12 @@ impl App {
                     }
                     self.signal = Some(r);
                 }
-                Event::Applied { what, interrupted } => {
+                Event::Applied { what, interrupted, reset } => {
                     self.busy = None;
                     self.toast(ToastKind::Success, what);
-                    if interrupted {
+                    if reset {
+                        self.reset_and_restart(None);
+                    } else if interrupted {
                         // libusb detached uvcvideo; let the device settle, then restart.
                         let sysfs = self.current_device().and_then(|d| d.usb.as_ref().map(|u| u.sysfs.clone()));
                         self.pending = Some(Pending::Restart { at: Instant::now() + Duration::from_millis(1200), sysfs, then_apply: None });
@@ -643,11 +659,30 @@ impl App {
         if !self.cfg.stall_watchdog || self.session_kind != CardKind::Elgato4KX || self.pending.is_some() {
             return;
         }
+        if s.frame_count() > 0 && s.seconds_since_frame() < 1.0 {
+            self.watchdog_resets = 0;
+        }
         let stalled = s.seconds_since_frame() > 4.0;
         let cooled = self.last_reset.is_none_or(|t| t.elapsed() > Duration::from_secs(20));
-        if stalled && cooled {
-            self.toast(ToastKind::Warning, "No video from the 4K X for 4 s, resetting the card");
-            self.reset_and_restart(None);
+        if !(stalled && cooled) {
+            return;
+        }
+        // A source that is off or asleep sends nothing however often the card
+        // is reset, so stop after a few tries instead of resetting forever.
+        match self.watchdog_resets {
+            n if n < WATCHDOG_TRIES => {
+                self.watchdog_resets += 1;
+                self.toast(ToastKind::Warning, "No video from the 4K X for 4 s, resetting the card");
+                self.reset_and_restart(None);
+            }
+            WATCHDOG_TRIES => {
+                self.watchdog_resets += 1;
+                self.toast(
+                    ToastKind::Warning,
+                    format!("Still no video from the 4K X after {WATCHDOG_TRIES} resets; not resetting it again. Check the HDMI source, and the EDID source on the Device tab."),
+                );
+            }
+            _ => {}
         }
     }
 
