@@ -1,3 +1,11 @@
+open4k (0.2.0) resolute; urgency=medium
+
+  * 4K X: changing the EDID source resets the card so it takes effect.
+  * 4K X: no reset before reopening a stream by default; the stall
+    watchdog stops after two resets in a row.
+
+ -- Emanuele Sparvoli <sparvoli@gmail.com>  Mon, 07 Dec 2026 13:49:04 +0000
+
 open4k (0.1.0) resolute; urgency=medium
 
   * First release.

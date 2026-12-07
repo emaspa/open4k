@@ -5,7 +5,7 @@
 %global debug_package %{nil}
 
 Name:           open4k
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Viewer and recorder for HDMI capture cards with GPU upscaling
 # Open4K is GPL-3.0-or-later. The FSR 1 and FSR 3 shaders are AMD's MIT
@@ -96,5 +96,10 @@ install -Dm644 packaging/icons/open4k.svg \
 %{_datadir}/icons/hicolor/*/apps/open4k.*
 
 %changelog
+* Mon Dec 07 2026 Emanuele Sparvoli <sparvoli@gmail.com> - 0.2.0-1
+- 4K X: changing the EDID source resets the card so it takes effect.
+- 4K X: no reset before reopening a stream by default; the stall
+  watchdog stops after two resets in a row.
+
 * Sat Dec 05 2026 Emanuele Sparvoli <sparvoli@gmail.com> - 0.1.0-1
 - First release.

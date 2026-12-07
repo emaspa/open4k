@@ -51,7 +51,7 @@ let
 in
 rustPlatform.buildRustPackage {
   pname = if withDlss then "open4k-dlss" else "open4k";
-  version = "0.1.0";
+  version = "0.2.0";
 
   # Only what the build reads: a checkout's target/ or vendor/ stays out.
   src = lib.fileset.toSource {

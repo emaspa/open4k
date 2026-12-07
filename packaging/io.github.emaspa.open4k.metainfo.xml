@@ -15,7 +15,7 @@
   <developer id="io.github.emaspa"><name>Emanuele Sparvoli</name></developer>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/emaspa/open4k/v0.1.0/docs/screenshot.png</image>
+      <image>https://raw.githubusercontent.com/emaspa/open4k/v0.2.0/docs/screenshot.png</image>
     </screenshot>
   </screenshots>
   <provides>
@@ -28,6 +28,7 @@
   <content_rating type="oars-1.1"/>
   <supports><control>pointing</control><control>keyboard</control></supports>
   <releases>
+    <release version="0.2.0" date="2026-12-07"/>
     <release version="0.1.0" date="2026-12-05"/>
   </releases>
 </component>
